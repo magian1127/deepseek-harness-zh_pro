@@ -370,9 +370,13 @@ DSH 注入会话的官方英文上下文在 `agent/pre-step` 阶段、进入会�
     workspace-write / danger-full-access，动态工作区路径保留）、审批策略（ask / never）、
     子代理委派声明、当前工作目录（`working-directory:current`，动态路径保留）、
     Agent Teams 身份行（`team:identity`：Lead 与 teammate 两种形态，动态名字保留）、
+    subagent 身份行（`subagent:identity`：root / subagent 两种身份头、`send_message`
+    与 `list_agents` 指引、Team 模式下省略的结果汇报行、root 不可用降级句；动态名字保留）、
     委派深度用尽声明（`tool:subagent:depth`，动态工具名与数字保留）、
     实现检出目录与 GUI URL（0.2.1 起 `harness:source` / `app:web-surface` 的值从段落
-    搬到这里，动态路径 / URL 保留），以及快照引导句与清空行（形态与翻译边界见下）。
+    搬到这里，动态路径 / URL 保留）、timeline 插件的两个 context（`timeline:state`
+    的任务树 JSON、`timeline:maintenance` 的进度检查提醒——只翻标题前缀与提醒句，
+    JSON 结构原样保留），以及快照引导句与清空行（形态与翻译边界见下）。
     未收录的未来 context 保持英文。
 - **审批策略切换通知**：`The approval policy changed from …`（策略名 ask/never 保留）。
 - **压缩检查点前言**（会话历史中的 replacement 消息）。`<compacted-summary>` 标签与
@@ -412,6 +416,15 @@ DSH 注入会话的官方英文上下文在 `agent/pre-step` 阶段、进入会�
 **传入的 sections 是否与落盘的中文 sections 一致**：0.11.1 在 dsh 0.2.2-rc.2+
 上沿用了旧的双参投影包装，比较基准被绕过，表现为「每个 step 多一条内容重复的快照」
 （issue #15）；当前版本按实参形状自适应两种投影契约，快照内容不变就不再追加新消息。
+
+**「每次对话都多一条 `上下文注入 runtime-context`」的成因**：快照写入是 append 语义，
+只在 sections 与上次落盘值不同时追加一条覆盖式快照，因此**每轮都出现一条不等于重复
+注入**——装了 `@deepseek-ai/dsh-timeline` 的 profile 会注册两个几乎每轮都变的 section：
+`timeline:state`（turn-start 用任务树 JSON 刷新，任务进度一变就变）与
+`timeline:maintenance`（连续多步未保存任务树时出现、保存后消失，各算一次变化）。
+判别方法是看条数与 step 数：正常会话是几十步对应几条，0.11.1 的失配则是接近 1:1
+（issue #15 现场为 66 步 50 条）。本插件不抑制这类追加，因为压制它就得改写官方
+section 正文，会让模型看到与任务树不一致的状态。
 
 **0.2.1 起快照正文在哪里翻译（重要更正）**：上游 `agent-loop` 在 `step()` 里遇到
 `decision.messages` 中 `source.kind === 'runtime-context'` 的消息时，**只把它当作

@@ -1090,6 +1090,28 @@ preset 又在 agent 创建时才挂载，因此它常排在本插件外层、根
 ——去重只比较 sections，所以翻引导句本身不会引起额外快照。真正的判据是**传入的
 sections 有没有跟着翻**：若会话日志里快照事件每步 +1，说明投影包装没生效或没翻
 比较基准（0.11.1 在 dsh 0.2.2-rc.2+ 上即此，见 issue #15 与上方双契约说明）。
+
+- **timeline 插件两段 context**：`@deepseek-ai/dsh-timeline` 用 `systemPrompt.context`
+  注册 `timeline:state`（`guidance.ts`，单行 JSON 任务树快照，每轮 turn-start 刷新）与
+  `timeline:maintenance`（`reminders.ts`，连续多步未保存任务树时出现的固定提醒句，
+  原文用弯撇号 `’`，逐字匹配）。两者此前未收录，长期以英文进入注入。处理：
+  `timeline:state` 走 `TIMELINE_STATE_RE` 只换标题前缀、JSON 原样回填；
+  `timeline:maintenance` 进 `CONTEXT_ZH_VALUES` 逐字表。**不要**翻译 JSON 里的
+  `status`/`done`/`unfinished` 等字段值——那是模型与 `timeline_*` 工具共用的结构化数据。
+  这两个 section 每轮真实变化时官方就会追加一条覆盖式快照，`content` 与
+  `source.sections` 必须同步翻译（去重比较的是后者），回归见 `verify-cli.mts` 的
+  「timeline:state 标题前缀换成中文且 JSON 原样保留」等断言。
+
+- **subagent:identity（0.2.3 起的主要漏译点）**：`tool-subagent-control` 的 identity
+  段由 `names.parent` 分两形态，且**身份头与后面的指引之间隔一个空行**——`\n\n` 分块
+  规则会把一段 identity 拆成两块，用整段正则匹配必然落空（旧 `team:identity` 文案内部
+  只有单换行，所以当年能整块命中）。现在的处理是三条正则各管一块：
+  `SUBAGENT_ROOT_LINE_RE`（root 单行）/ `SUBAGENT_CHILD_ID_RE`（subagent 三行）/
+  `SUBAGENT_GUIDANCE_RE`（`send_message` 行 + 可选的「完成时汇报」行 + `list_agents`
+  行，Team 模式无汇报行），外加 `SUBAGENT_ROOT_MISSING_RE` 的单行降级句。
+  旧 `TEAM_LEAD_RE` / `TEAM_MEMBER_RE` 保留只用于翻译还没迁移的旧会话落盘文本。
+  回归见 `verify-cli.mts` 的「subagent:identity root 形态换成中文」等断言。
+
 tmux-context 等链外层注入由 append 接缝覆盖，不再单独说明。
 
 修改本模块后同样要求 lib/context-locale.js 在运行进程里生效（见上文热重载说明）。

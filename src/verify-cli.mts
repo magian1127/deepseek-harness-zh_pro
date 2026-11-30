@@ -1734,6 +1734,75 @@ try {
         check(runtimeEnOut.includes('`subagent` 的委派深度：当前 2，上限 2，剩余层级 0。不要在该深度调用 `subagent`；直接亲自完成工作。'), true, 'delegation depth 正文被重译')
         check(runtimeEnOut.includes('Current working directory'), false, '快照正文英文残留被清除')
         check(runtimeEnDecision.messages[0].source, runtimeEnMsg.source, '0.2.1 快照重译保留 source 引用')
+        // timeline 插件（@deepseek-ai/dsh-timeline）的两个 context：只翻标题前缀与
+        // 提醒句，JSON 结构原样保留。content 与 source.sections 必须同时翻——官方
+        // 去重比较的是落盘 sections，只翻一侧会让快照每轮追加（issue #15 成因）。
+        const timelineStateEn = 'Current Timeline plan (turn-start state, not a new request): {"selectedTree":"tree-1","trees":[{"id":"tree-1","title":"修复登录","status":"active","unfinished":2,"tasks":[{"id":"t1","title":"定位根因","status":"pending"}]}]}'
+        const timelineMaintenanceEn = 'Task progress checkpoint: Save changes to the current goal’s tree, or start one if this multi-step goal has none. Use timeline_pull when choosing the next task.'
+        const timelineSnapMsg = {
+          role: 'user',
+          id: 'ctx-timeline',
+          content: [{
+            type: 'text',
+            text: `<system-reminder>\nThe following information describes your current session:\n\n${timelineStateEn}\n\n${timelineMaintenanceEn}\n</system-reminder>`,
+          }],
+          source: {
+            kind: 'runtime-context',
+            form: 'snapshot',
+            sections: [
+              { name: 'timeline:state', text: timelineStateEn },
+              { name: 'timeline:maintenance', text: timelineMaintenanceEn },
+            ],
+          },
+        }
+        const timelineDecision = await ctxDispatch({ agent: zhAgent, signal: { throwIfAborted: function () {} } }, async function () { return { kind: 'enter', messages: [timelineSnapMsg] } })
+        const timelineOut = timelineDecision.messages[0]
+        check(timelineOut.content[0].text.includes('当前 Timeline 计划（轮次开始时的状态，不是新请求）：{"selectedTree":"tree-1","trees":[{"id":"tree-1","title":"修复登录","status":"active","unfinished":2'), true, 'timeline:state 标题前缀换成中文且 JSON 原样保留')
+        check(timelineOut.content[0].text.includes('Current Timeline plan'), false, 'timeline:state 英文前缀不再出现')
+        check(timelineOut.content[0].text.includes('任务进度检查点：把改动保存到当前目标的树'), true, 'timeline:maintenance 提醒句换成中文')
+        check(timelineOut.content[0].text.includes('Task progress checkpoint'), false, 'timeline:maintenance 英文提醒不再出现')
+        check(timelineOut.source.sections[0].text.startsWith('当前 Timeline 计划（轮次开始时的状态，不是新请求）：'), true, 'timeline:state 的 source.sections 同步翻译（去重基准一致）')
+        check(timelineOut.source.sections[1].text, '任务进度检查点：把改动保存到当前目标的树，或为这个多步骤目标新建一棵树。用 timeline_pull 选择下一个任务。', 'timeline:maintenance 的 source.sections 同步翻译')
+        // subagent:identity（tool-subagent-control 注册，0.2.3 起取代旧的 Team Lead/
+        // teammate 文案）：身份头与指引之间隔一个空行，`\n\n` 分块后是两块，分别由
+        // 动态规则处理；Team 模式下的 subagent 少一行结果汇报要求。
+        const identityRootEn = 'You are the root agent. Your name is "lead".\n\nTo message other agents, use send_message({ agent: "<agent-name>", message: "..." }).\nUse list_agents({}) to find your collaborator agents and their names.'
+        const identityChildEn = 'You are a subagent delegated by agent "lead".\nYour name is "agent-1".\nThe root agent of your collaboration tree is "lead".\n\nTo message other agents, use send_message({ agent: "<agent-name>", message: "..." }).\nWhen you finish, use send_message to send a self-contained result to the agent that delegated you. Message any agent as soon as a finding changes what it should do next; sending a message does not end your turn.\nUse list_agents({}) to find your collaborator agents and their names.'
+        const identityTeamChildEn = 'You are a subagent delegated by agent "lead".\nYour name is "agent-2".\nThe root agent of your collaboration tree is "lead".\n\nTo message other agents, use send_message({ agent: "<agent-name>", message: "..." }).\nUse list_agents({}) to find your collaborator agents and their names.'
+        const identityMissingEn = 'Your agent id is "agent-9". Your subagent tree root is unavailable. Continue independent work; subagent discovery and messaging require an active root.'
+        const identitySnapMsg = {
+          role: 'user',
+          id: 'ctx-identity',
+          content: [{
+            type: 'text',
+            // 官方形态：正文最后一段与闭合标签之间只有单个换行（分块会把标签粘在
+            // 最后一段上，这也是「最后一段的整块规则失配」的回归点）。
+            text: `<system-reminder>\nThe following information describes your current session:\n\n${identityRootEn}\n\n${identityChildEn}\n\n${identityTeamChildEn}\n\n${identityMissingEn}\n</system-reminder>`,
+          }],
+          source: {
+            kind: 'runtime-context',
+            form: 'snapshot',
+            sections: [
+              { name: 'subagent:identity', text: identityRootEn },
+              { name: 'subagent:identity', text: identityChildEn },
+              { name: 'subagent:identity', text: identityTeamChildEn },
+              { name: 'subagent:identity', text: identityMissingEn },
+            ],
+          },
+        }
+        const identityDecision = await ctxDispatch({ agent: zhAgent, signal: { throwIfAborted: function () {} } }, async function () { return { kind: 'enter', messages: [identitySnapMsg] } })
+        const identityOut = identityDecision.messages[0].content[0].text
+        check(identityOut.includes('你是 root agent，名为 "lead"。'), true, 'subagent:identity root 形态换成中文')
+        check(identityOut.includes('你是由 agent "lead" 委派的子代理。'), true, 'subagent:identity subagent 形态换成中文')
+        check(identityOut.includes('完成时，用 send_message 把自包含结果发送给委派你的 agent。'), true, '结果汇报要求行换成中文')
+        check(identityOut.includes('用 list_agents({}) 查找你的协作者 agent 及其名字。'), true, 'list_agents 指引换成中文')
+        check(identityOut.includes('你的名字是 "agent-2"。'), true, 'Team 模式 subagent（无汇报行）也换成中文')
+        check(identityOut.includes('你的 agent id 是 "agent-9"。'), true, 'root 不可用降级形态换成中文')
+        check(identityOut.includes('You are the root agent'), false, 'subagent:identity 英文身份头不再出现')
+        check(identityOut.includes('To message other agents'), false, 'subagent:identity 英文指引不再出现')
+        check(identityOut.includes('Your agent id is'), false, 'root 不可用英文形态不再出现')
+        check(identityOut.endsWith('\n</system-reminder>'), true, '快照闭合标签在翻译后保留')
+        check(identityDecision.messages[0].source.sections[0].text.startsWith('你是 root agent，名为 "lead"。\n\n要向其他 agent 发消息'), true, 'subagent:identity 的 source.sections 同步翻译（身份头与指引两块都翻）')
         // CLEARED 行
         const runtimeClearedMsg = makeMsg({ kind: 'runtime-context' }, 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.')
         const runtimeClearedDecision = await ctxDispatch({ agent: zhAgent, signal: { throwIfAborted: function () {} } }, async function () { return { kind: 'enter', messages: [runtimeClearedMsg] } })

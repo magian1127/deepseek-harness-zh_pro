@@ -81,6 +81,24 @@ const TEAM_LEAD_RE = /^You are the Team Lead named "(.+?)"\.\nUse list_agents\(\
 const TEAM_MEMBER_RE = /^You are teammate "(.+?)"\.\nYour Team Lead is named "lead"\.\nTo message your Team Lead, use send_message\(\{ target: "lead", message: "\.\.\." \}\)\.\nUse list_agents\(\{\}\) to find your teammates and their names\.\nTo message another teammate, use send_message\(\{ target: "<teammate name>", message: "\.\.\." \}\)\.$/
 // tool:subagent:depth（深度用尽，动态 toolName 与数字）。
 const DEPTH_RE = /^Delegation depth for `(.+?)`: current (\d+), maximum (\d+), remaining levels 0\. Do not call `(.+?)` at this depth; carry out the work directly\.$/
+// subagent:identity（tool-subagent-control 注册，0.2.3 起取代旧的 Team Lead/teammate
+// 文案）：身份头与后面的通信/发现指引之间隔一个空行，因此 `\n\n` 分块后是**两块**：
+//   A 身份头：root 一行；subagent 三行（父、自己、树根）。
+//   B 指引：send_message 行 + 可选的结果汇报行（Team 模式没有）+ list_agents 行。
+// 另外还有「root 不可用」的单行降级形态。旧 Team 文案（TEAM_LEAD_RE / TEAM_MEMBER_RE）
+// 保留以兼容旧会话日志里的落盘文本。
+const SUBAGENT_ROOT_LINE_RE = /^You are the root agent\. Your name is "(.+?)"\.$/
+const SUBAGENT_CHILD_ID_RE = /^You are a subagent delegated by agent "(.+?)"\.\nYour name is "(.+?)"\.\nThe root agent of your collaboration tree is "(.+?)"\.$/
+const SUBAGENT_GUIDANCE_RE = /^To message other agents, use send_message\(\{ agent: "<agent-name>", message: "\.\.\." \}\)\.\n(When you finish, use send_message to send a self-contained result to the agent that delegated you\. Message any agent as soon as a finding changes what it should do next; sending a message does not end your turn\.\n)?Use list_agents\(\{\}\) to find your collaborator agents and their names\.$/
+const SUBAGENT_ROOT_MISSING_RE = /^Your agent id is "(.+?)"\. Your subagent tree root is unavailable\. Continue independent work; subagent discovery and messaging require an active root\.$/
+// timeline 插件（@deepseek-ai/dsh-timeline，实验性 bundle）的两个 context：
+// - `timeline:state`（guidance.ts）：单行 JSON 任务树快照，每轮 turn-start 刷新；
+// - `timeline:maintenance`（reminders.ts）：连续多步未保存任务树时出现的固定提醒句
+//   （注意原文用弯撇号 `’`，逐字匹配）。
+// 只翻标题前缀与提醒句本身，JSON 结构原样保留——模型读到的仍是官方字段值。
+const TIMELINE_STATE_RE = /^Current Timeline plan \(turn-start state, not a new request\): (.+)$/
+const TIMELINE_MAINTENANCE_EN = 'Task progress checkpoint: Save changes to the current goal’s tree, or start one if this multi-step goal has none. Use timeline_pull when choosing the next task.'
+const TIMELINE_MAINTENANCE_ZH = '任务进度检查点：把改动保存到当前目标的树，或为这个多步骤目标新建一棵树。用 timeline_pull 选择下一个任务。'
 
 // 快照正文重译使用的「动态 context」规则（多行文本，不进 CONTEXT_ZH_VALUES
 // 逐字表；在 localizeSnapshotBody 按行前缀识别后整段正则重建）。
@@ -91,6 +109,37 @@ const DEPTH_RE = /^Delegation depth for `(.+?)`: current (\d+), maximum (\d+), r
 // 快照正文现在只经 localizeSnapshotBody 的「逐行规则 + 动态规则」翻译（按内容
 // 匹配、不依赖注册名），上面的英文常量与正则同时是那些规则的键与覆盖审计清单。
 const SNAPSHOT_DYNAMIC_CONTEXT_RULES: ReadonlyArray<{ test: RegExp; zh: (m: RegExpMatchArray) => string }> = [
+  {
+    // subagent:identity 身份头（root 形态，单行块）。
+    test: SUBAGENT_ROOT_LINE_RE,
+    zh: function (m) {
+      return `你是 root agent，名为 "${m[1]}"。`
+    },
+  },
+  {
+    // subagent:identity 身份头（subagent 形态，三行块）。
+    test: SUBAGENT_CHILD_ID_RE,
+    zh: function (m) {
+      return `你是由 agent "${m[1]}" 委派的子代理。\n你的名字是 "${m[2]}"。\n你的协作树的 root agent 是 "${m[3]}"。`
+    },
+  },
+  {
+    // subagent:identity 的通信/发现指引块（结果汇报行在 Team 模式下不出现）。
+    test: SUBAGENT_GUIDANCE_RE,
+    zh: function (m) {
+      const report = m[1] === undefined
+        ? ''
+        : '完成时，用 send_message 把自包含结果发送给委派你的 agent。任何发现改变了某个 agent 的下一步行动时，立刻给它发消息；发消息不会结束你的轮次。\n'
+      return `要向其他 agent 发消息，使用 send_message({ agent: "<agent-name>", message: "..." })。\n${report}用 list_agents({}) 查找你的协作者 agent 及其名字。`
+    },
+  },
+  {
+    // subagent:identity 的「root 不可用」降级形态（单行块）。
+    test: SUBAGENT_ROOT_MISSING_RE,
+    zh: function (m) {
+      return `你的 agent id 是 "${m[1]}"。你的 subagent 树 root 不可用。继续独立工作；子代理发现与消息发送需要活跃的 root。`
+    },
+  },
   {
     // team:identity Lead 形态（多行）。
     test: TEAM_LEAD_RE,
@@ -135,7 +184,15 @@ const SNAPSHOT_DYNAMIC_CONTEXT_RULES: ReadonlyArray<{ test: RegExp; zh: (m: RegE
  * 与动态规则（team:identity / delegation depth），再按已知英文键逐字替换；
  * 全部未命中时原样保留。 */
 function localizeSnapshotBody(text: string): string {
-  const blocks = text.split('\n\n')
+  // 0.2.2-rc.2 起快照正文是 `<system-reminder>\n${intro}\n\n${body}\n</system-reminder>`：
+  // 闭合标签与最后一段之间只有一个换行，`\n\n` 分块会把标签粘在最后一段上，使
+  // 整块动态规则（subagent:identity / team:identity / delegation depth）在那一段
+  // 失配——`source.sections` 里同一段却命中，content 与 sections 就此不一致。
+  // 先剥掉尾部闭合标签，处理完再拼回。
+  const TAIL = '\n</system-reminder>'
+  const hasTail = text.endsWith(TAIL)
+  const core = hasTail ? text.slice(0, -TAIL.length) : text
+  const blocks = core.split('\n\n')
   let changed = false
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i]
@@ -195,13 +252,19 @@ function localizeSnapshotBody(text: string): string {
         lines[j] = `当前 DeepSeek Harness Web GUI URL：${ws[1]}。`
         blockChanged = true
       }
+      // timeline:state（单行 JSON，任务树快照）：只换标题前缀，JSON 原样保留。
+      const tl = lines[j].match(TIMELINE_STATE_RE)
+      if (tl !== null) {
+        lines[j] = `当前 Timeline 计划（轮次开始时的状态，不是新请求）：${tl[1]}`
+        blockChanged = true
+      }
     }
     if (blockChanged) {
       blocks[i] = lines.join('\n')
       changed = true
     }
   }
-  return changed ? blocks.join('\n\n') : text
+  return (changed ? blocks.join('\n\n') : core) + (hasTail ? TAIL : '')
 }
 
 /** 替换一条注入消息中的英文文本（source 与 id 原样保留）；未变化时返回原消息。
@@ -262,6 +325,7 @@ const CONTEXT_ZH_VALUES = new Map<string, string>([
   [APPROVAL_NEVER_EN, APPROVAL_NEVER_ZH],
   [APPROVAL_ASK_EN, APPROVAL_ASK_ZH],
   [DELEGATION_EN, DELEGATION_ZH],
+  [TIMELINE_MAINTENANCE_EN, TIMELINE_MAINTENANCE_ZH],
 ])
 
 // ============ 注入消息行级规则（整行锚定，捕获组重建动态值） ============
