@@ -986,8 +986,9 @@ try {
             { name: 'tool:schedule', text: 'Only create or modify scheduled tasks at the user\'s explicit request; prior explicit user authorization for the running scheduled task remains valid.' },
             // subagent 指引段完整模板：0.2.2 把「When only waiting…」「Collect the
             // subagent results…」与 Bash 协作段一起重新加回，只翻前两句会让后半
-            // 整段英文残留。
-            { name: 'tool:subagent', text: 'Start independent delegations with `subagent` or `subagent_fork` together in one assistant message and continue useful work while they run. When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn. Collect the subagent results required to complete the task before giving the user a final answer.\n\nBash, formatters, code generators, and scripts can overwrite concurrent edits without conflict detection; coordinate their changes explicitly. The agent integrating the work must review the final diff and run relevant tests.' },
+            // 整段英文残留。0.2.3 又在中间插入并发上限句（数字动态），这里按
+            // 当前真实模板建夹具，验证正则段能保留数字。
+            { name: 'tool:subagent', text: 'Start independent delegations with `subagent` or `subagent_fork` together in one assistant message and continue useful work while they run. The concurrency limit of all the subagents is 4. When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn. Collect the subagent results required to complete the task before giving the user a final answer.\n\nBash, formatters, code generators, and scripts can overwrite concurrent edits without conflict detection; coordinate their changes explicitly. The agent integrating the work must review the final diff and run relevant tests.' },
         ]
       }
       const localeHandlers = {}
@@ -1047,9 +1048,13 @@ try {
             { name: 'session_search', description: 'Search prior sessions in the caller workspace and return the strongest matching event from each session.', parameters: { type: 'object', properties: {} } },
             { name: 'plugin_manager', description: 'List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle.', parameters: { type: 'object', properties: {} } },
             { name: 'read_mcp_resource', description: 'Read an MCP resource by URI from the named server. Use a listed URI or an expanded resource template.', parameters: { type: 'object', properties: {} } },
-            // ---- subagent / subagent_fork：真实 0.2.1 动态拼接形态（分段替换）----
-            { name: 'subagent', description: 'Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation\'s context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes. Child LLM selection is optional. Omit `provider`, `model`, and `reasoning_effort` to use configured child defaults and inherit compatible missing values from the parent Agent. Supply `provider` and `model` together after using `list_subagent_models` to inspect advertised routes and efforts. Changing the effective route without naming an effort uses the selected model\'s default effort.', parameters: { type: 'object', properties: {} } },
-            { name: 'subagent_fork', description: 'Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation\'s context — a follow-up analysis, a review, a continuation — without consuming this conversation\'s context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.', parameters: { type: 'object', properties: {} } },
+            // ---- subagent / subagent_fork：0.2.3 真实动态拼接形态（分段替换）----
+            // subagent：基座 + 「立即返回 name + 仍在线时自动投递完成通知」段 +
+            // 「用 send_message 引导/续聊」段（该 provider 不继承对话，故无 route 段）。
+            { name: 'subagent', description: 'Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation\'s context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.', parameters: { type: 'object', properties: {} } },
+            // subagent_fork：基座（继承对话版）+ 同一 name 段 + steer 段 + route 段
+            // （继承对话且启用模型选择时上游追加最后一句）。
+            { name: 'subagent_fork', description: 'Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation\'s context — a follow-up analysis, a review, a continuation — without consuming this conversation\'s context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes. Changing the route can prevent provider-side reuse of the inherited conversation prefix.', parameters: { type: 'object', properties: {} } },
             // ---- 0.2.1 补漏（0.10.2）：此前完全未收录、一直以英文发给模型的
             // 三个工具。英文原文逐字取自官方源码：
             //   lsp                        packages/lsp/tool-lsp/src/index.ts:111
@@ -1072,6 +1077,30 @@ try {
             { name: 'cua_run_code', description: 'Run a TypeScript program to observe and operate desktop applications. The global cua object is ready to use.', parameters: { type: 'object', properties: {} } },
             { name: 'codex_sketch', description: 'Edit the sketch board in this session using native editable strokes and layers. Use for @sketch requests.', parameters: { type: 'object', properties: {} } },
             { name: 'mcp__codegraph__codegraph_explore', description: 'PRIMARY TOOL — call FIRST for almost any question OR before an edit: how does X work, architecture, a bug.', parameters: { type: 'object', properties: {} } },
+            // ---- 此前漏收的官方工具（2026-12 补齐）：原文逐字取自 DSH
+            // 0.2.3-alpha.3 `docs/tool-catalog.md`（生成物，等价运行时 schema）。
+            // 这 21 个工具此前既无 TOOL_MATCH 特征也无译文，模型请求里整段英文。
+            { name: 'im_history', description: 'Read a bounded page of one IM chat you may read. Page older messages with before or newer ones with after, both cursors being seq numbers.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_members', description: 'List the people a chat you may read has as members, each with the markdown that mentions them: a mention addresses the platform user id and shows the name. Filter with query rather than paging by hand.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_read', description: 'Read one message of an IM chat you may read: its sender, time, text, quote and media labels.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_read_file', description: 'Save the file of one media label such as [文件 #12.2 report.pdf] into your workspace and get the path to open with your file tools.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_read_image', description: 'Read the image of one media label such as [图片 #12.1] and see it.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_reply', description: 'Publish one markdown reply to a message of an IM chat you may write; a reply to a message inside a thread or topic stays there.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_send', description: 'Publish one markdown message into an IM chat you may write. Returns the delivery status: confirmed, failed, uncertain or partial.', parameters: { type: 'object', properties: {} } },
+            { name: 'im_send_file', description: 'Publish one local file into an IM chat you may write as an image, video, audio or file message; the extension picks the platform message kind.', parameters: { type: 'object', properties: {} } },
+            { name: 'session_send_message', description: 'Send a message to an independent session. Use this tool only when the user explicitly asks you to send a message to another session.', parameters: { type: 'object', properties: {} } },
+            { name: 'stagehand_act', description: 'Perform one natural-language browser action using the configured Stagehand model.', parameters: { type: 'object', properties: {} } },
+            { name: 'stagehand_extract', description: 'Extract page data using the configured Stagehand model and an optional JSON Schema.', parameters: { type: 'object', properties: {} } },
+            { name: 'stagehand_navigate', description: 'Navigate a Stagehand browser tab to a URL.', parameters: { type: 'object', properties: {} } },
+            { name: 'stagehand_observe', description: 'Find browser actions matching an instruction using the configured Stagehand model.', parameters: { type: 'object', properties: {} } },
+            { name: 'stagehand_screenshot', description: 'Capture a Stagehand tab screenshot for visual inspection.', parameters: { type: 'object', properties: {} } },
+            { name: 'stagehand_tabs', description: 'List, create, select, or close a Stagehand browser tab.', parameters: { type: 'object', properties: {} } },
+            { name: 'document_convert', description: 'Convert a document to another format. Return a temporary file to copy to its destination with the shell.', parameters: { type: 'object', properties: {} } },
+            { name: 'document_recalculate', description: 'Recalculate spreadsheet formulas. Return a temporary workbook to copy to its destination with the shell.', parameters: { type: 'object', properties: {} } },
+            { name: 'document_render', description: 'Render document pages, slides, or worksheet areas as images you can view.', parameters: { type: 'object', properties: {} } },
+            { name: 'list_session', description: 'List non-subagent sessions by latest human prompt time, newest first, then by ID. Returns IDs, available titles, and ISO creation and update times. Missing activity metadata uses creation time; unavailable titles are null.', parameters: { type: 'object', properties: {} } },
+            { name: 'list_workspace', description: 'List workspaces in registry order, including empty workspaces. Returns IDs, titles, paths, and creation and update times.', parameters: { type: 'object', properties: {} } },
+            { name: 'subagent_oar', description: 'Delegate a self-contained task to a configured external agent. Choose its runtime for each call. The child works in its own context and does not see this conversation. This tool returns the child\'s name; a later completion notice includes its final answer. The child does not accept follow-up messages. Start independent tasks together and continue useful work while they run. When only waiting for their results remains, end your turn instead of polling.', parameters: { type: 'object', properties: {} } },
           ],
         }
         const transformed = await runLocaleWaterfall(pending, assembleArgs ?? {})
@@ -1233,6 +1262,10 @@ try {
         check(sectionText('tool:schedule').includes('仅在用户明确要求时才创建或修改定时任务'), true, 'tool:schedule 换成中文')
         check(sectionText('tool:subagent').includes('当只剩下等待它们的结果时'), true, 'tool:subagent 的「When only waiting」句换成中文')
         check(sectionText('tool:subagent').includes('Bash、格式化工具、代码生成器与脚本'), true, 'tool:subagent 的协作段换成中文')
+        // 0.2.3 的并发上限句：数字必须保留，句号不能重复。
+        check(sectionText('tool:subagent').includes('所有子代理的并发上限为 4。'), true, 'tool:subagent 的并发上限句换成中文并保留数字')
+        check(/subagents is \d/.test(sectionText('tool:subagent')), false, 'tool:subagent 并发上限英文残留清除')
+        check(sectionText('tool:subagent').includes('为 4。. '), false, '并发上限句替换后不重复句号')
         check(/Bash, formatters, code generators/.test(sectionText('tool:subagent')), false, 'tool:subagent 英文残留清除')
       }
       // ---- 0.2.1 补漏（0.10.2）：lsp / plugin_market / load_workspace_dependencies ----
@@ -1283,20 +1316,67 @@ try {
       // 官方描述 = 基座 + 条件追加段（continuable / modelSelection / provider
       // route defaults / 继承对话）。整串替换盖不住，改用分段替换：固定句式
       // 逐段换中文，动态段原样保留。两个工具已在上方 localeOriginal 的 tools
-      // 数组尾部追加（真实 0.2.1 拼接形态）。
+      // 数组尾部追加（真实 0.2.3 拼接形态）。旧版「…returns its id. The runtime
+      // notifies you when it finishes.」与「The child reports results with
+      // `send_message`…」两行仍留在表里兼容老宿主，本组只断言当前形态。
       {
         const byName2 = Object.fromEntries(localeAssembly.tools.map(t => [t.name, t]))
         const subagentOut = byName2.subagent.description
         const forkOut = byName2.subagent_fork.description
         check(subagentOut.includes('将自包含的任务委派给子代理'), true, 'subagent 基座段换成中文（分段替换）')
-        check(subagentOut.includes('本工具启动一个独立管理的子代理并立即返回其 id。'), true, 'subagent 立即返回 id 段换成中文')
-        check(subagentOut.includes('子代理用 `send_message` 报告结果'), true, 'subagent continuable 段换成中文')
-        check(subagentOut.includes('子代理 LLM 选择是可选的。'), true, 'subagent 模型选择段换成中文')
-        check(subagentOut.includes('先用 `list_subagent_models` 查看已公布的路线与档位'), true, 'subagent 路由选择段换成中文')
+        check(subagentOut.includes('本工具启动一个独立管理的子代理并立即返回其名称。'), true, 'subagent 0.2.3「立即返回 name」段换成中文')
+        check(subagentOut.includes('如果你在它完成时仍在线，运行时会自动投递它的完成通知'), true, 'subagent 0.2.3 完成通知段换成中文')
+        check(subagentOut.includes('运行期间可用 `send_message` 引导它，结束后也可继续其对话。'), true, 'subagent 0.2.3 引导/续聊段换成中文')
         check(subagentOut.includes('Delegate a self-contained task'), false, 'subagent 英文残留清除')
+        check(subagentOut.includes('immediately returns its name'), false, 'subagent 0.2.3 英文尾段不再出现')
+        check(subagentOut.includes('If you are still online'), false, 'subagent 0.2.3 完成通知英文不再出现')
+        check(subagentOut.includes('Use `send_message` to steer it'), false, 'subagent 引导段英文不再出现')
         check(forkOut.includes('将任务委派给继承本对话的子代理'), true, 'subagent_fork 基座段换成中文（分段替换）')
         check(forkOut.includes('你收到的是其结果而非中间步骤。'), true, 'subagent_fork 结果语义段换成中文')
+        check(forkOut.includes('除非子代理在结束前给你发了消息'), true, 'subagent_fork 0.2.3 通知段也换成中文')
+        check(forkOut.includes('更改路线可能使 provider 无法复用继承来的对话前缀。'), true, 'subagent_fork route 段换成中文')
         check(forkOut.includes('This tool starts an independently managed'), false, 'subagent_fork 英文残留清除')
+      }
+      // ---- 此前漏收的官方工具（2026-12 补齐）----
+      // 这 21 个工具此前既没有 TOOL_MATCH 特征也没有译文，中文化对它们完全
+      // 不生效，模型请求里一直是整段英文。这里逐个断言「已换中文」且「英文特征
+      // 不再出现」，并抽查标识符/枚举值是否保持原文。
+      {
+        const byName3 = Object.fromEntries(localeAssembly.tools.map(t => [t.name, t]))
+        const cases: ReadonlyArray<[string, string, string]> = [
+          ['im_history', '读取你可能读的一个 IM 会话中一页有界的消息', 'Read a bounded page of one IM chat'],
+          ['im_members', '列出你可能读的一个会话的成员', 'List the people a chat you may read'],
+          ['im_read', '读取你可能读的 IM 会话中的一条消息', 'Read one message of an IM chat'],
+          ['im_read_file', '把某个媒体标签', 'Save the file of one media label'],
+          ['im_read_image', '读取某个媒体标签', 'Read the image of one media label'],
+          ['im_reply', '向一个你可能写的 IM 会话中的某条消息发布一条 markdown 回复', 'Publish one markdown reply'],
+          ['im_send', '向一个你可能写的 IM 会话发布一条 markdown 消息', 'Publish one markdown message'],
+          ['im_send_file', '把一个本地文件以图片、视频、音频或文件消息的形式发布', 'Publish one local file'],
+          ['session_send_message', '向一个独立会话发送消息', 'Send a message to an independent session'],
+          ['stagehand_act', '用已配置的 Stagehand 模型执行一个自然语言浏览器操作', 'Perform one natural-language browser action'],
+          ['stagehand_extract', '用已配置的 Stagehand 模型与可选的 JSON Schema 提取页面数据', 'Extract page data using the configured Stagehand model'],
+          ['stagehand_navigate', '把 Stagehand 浏览器标签页导航到一个 URL', 'Navigate a Stagehand browser tab'],
+          ['stagehand_observe', '查找与某条指令匹配的浏览器操作', 'Find browser actions matching an instruction'],
+          ['stagehand_screenshot', '截取 Stagehand 标签页的截图', 'Capture a Stagehand tab screenshot'],
+          ['stagehand_tabs', '列出、创建、选择或关闭一个 Stagehand 浏览器标签页', 'List, create, select, or close a Stagehand browser tab'],
+          ['document_convert', '把文档转换为另一种格式', 'Convert a document to another format'],
+          ['document_recalculate', '重新计算电子表格公式', 'Recalculate spreadsheet formulas'],
+          ['document_render', '把文档页面、幻灯片或工作表区域渲染为可查看的图像', 'Render document pages, slides, or worksheet areas'],
+          ['list_session', '按最近一次人类提示时间列出非子代理会话', 'List non-subagent sessions by latest human prompt time'],
+          ['list_workspace', '按注册顺序列出工作区', 'List workspaces in registry order'],
+          ['subagent_oar', '把一个自包含任务委派给已配置的外部代理', 'Delegate a self-contained task to a configured external agent'],
+        ]
+        for (const [name, zhFragment, enFragment] of cases) {
+          const entry = byName3[name]
+          check(entry !== undefined, true, `${name} 在装配结果中`)
+          check(entry.description.includes(zhFragment), true, `${name} 说明换成中文`)
+          check(entry.description.includes(enFragment), false, `${name} 英文残留清除`)
+        }
+        // 抽查标识符与枚举值：媒体标签示例、投递状态、graph 类名都保持原样。
+        check(byName3.im_read_file.description.includes('[文件 #12.2 report.pdf]'), true, 'im_read_file 保留媒体标签示例原文')
+        check(byName3.im_send.description.includes('confirmed、failed、uncertain 或 partial'), true, 'im_send 保留投递状态枚举原文')
+        check(byName3.stagehand_extract.description.includes('JSON Schema'), true, 'stagehand_extract 保留 JSON Schema')
+        check(byName3.subagent_oar.description.includes('codex') || byName3.subagent_oar.description.includes('运行时'), true, 'subagent_oar 译文保留运行时语义')
       }
       // ---- 0.2.3 新增/变动段落与工具（2026-11-28 对齐）----
       // persona 第二句、timeline 规划段、CUA 指引段、codegraph 服务器说明，
@@ -1312,6 +1392,10 @@ try {
             {
               name: 'mcp:codegraph',
               text: `### MCP server: codegraph\n\n${extra.CODEGRAPH_SECTION_REPLACEMENTS.map((part: { en: string }) => part.en).join('\n\n')}\n\n---\nCodeGraph v1.6.5 is available (this server is running v1.6.4).`,
+              // 官方同时在同名 section 上登记 replacement / retirement 通知（旧说明
+              // 失效声明，服务器名内联）：这两个字段不进 text，却会被模型看到。
+              replacement: 'The earlier instructions supplied by MCP server "codegraph" no longer apply.',
+              retirement: 'The earlier instructions supplied by MCP server "codegraph" no longer apply.',
             },
           ])
         }
@@ -1328,6 +1412,11 @@ try {
           check(sectionText('computer-use:dsh-cua').includes('## Accessibility tree'), false, 'CUA 英文标题清除')
           check(sectionText('mcp:codegraph').includes('SQLite 知识图谱'), true, 'codegraph 服务器说明换成中文')
           check(sectionText('mcp:codegraph').includes('CodeGraph v1.6.5 is available'), true, 'codegraph 版本提示保留原样（不吞动态信息）')
+          // replacement / retirement 通知同样要中文化，并保留动态服务器名。
+          const codegraphSection = localeAssembly.sections.find((s: { name: string }) => s.name === 'mcp:codegraph')
+          check(codegraphSection.replacement.includes('MCP 服务器 "codegraph" 先前的说明不再适用。'), true, 'mcp:codegraph 的 replacement 通知换成中文')
+          check(codegraphSection.retirement.includes('MCP 服务器 "codegraph" 先前的说明不再适用。'), true, 'mcp:codegraph 的 retirement 通知换成中文')
+          check(codegraphSection.replacement.includes('The earlier instructions supplied'), false, 'mcp:codegraph 的 replacement 英文残留清除')
           const byName3 = Object.fromEntries(localeAssembly.tools.map(t => [t.name, t]))
           check(byName3.timeline_tree.description.includes('新的任务树'), true, 'timeline_tree 说明换成中文')
           check(byName3.enter_worktree.description.includes('Git worktree'), true, 'enter_worktree 说明换成中文')

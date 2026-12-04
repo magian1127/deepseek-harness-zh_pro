@@ -902,6 +902,13 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
   多个分支时（`tools:sdk` 的 `function-body` / `repl`）**每个分支都要收录**；若上游
   删掉某句，译文里对应的中文也必须删（见 `team:policy` 的 `create teammates only when`）。
   发现手段见下条「通用英文残片守卫」。
+  `replacements` 支持两种段：字面 `{ en, zh }`（`split().join()` 全量替换）与正则
+  `{ pattern, zh }`（`String.replace`，译文用 `$1` 保留官方动态值）。正则段是 2026-12
+  为 DSH 0.2.3 的 `The concurrency limit of all the subagents is ${n}.` 加的：数字随
+  部署的 `maxActiveSubagents` 变化，逐字匹配必然失配。**分段表同时作用于 section 的
+  `replacement` / `retirement` 通知字段**（官方在 `mcp:codegraph` 用它们标记旧说明
+  失效，服务器名内联在句子里）：这两个字段不进 `text`，只改 `text` 会把这句英文留在
+  会话历史里。整串（`{ zh, en }`）与特征（`{ zh, match }`）规则不动这两个字段。
 - **通用英文残片守卫（`src/lib/english-residue.ts`）**：逐条断言只守得住「已经想到的
   地方」，所以另设一条**与清单无关**的判据——`findEnglishSentenceRuns(text)` 返回汉化
   结果里残留的「连续英文句子片段」。判据是**三重与**：① 片段 ≥ 20 字符；② 以空格分词
@@ -940,6 +947,22 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
   - 判定顺序仍是「分段替换 → flavor → `TOOL_MATCH` → `TOOL_DESC_ZH`」，新条目只
     增加了「能命中」的工具数，不改变第三方同名工具的放行行为（回归用第三方
     `lsp` / `bash` 各一条反向断言守住）。
+- **2026-12 补全的 21 处（不是 0.2.3 新增，是长期漏收）**：`im_history` /
+  `im_members` / `im_read` / `im_read_file` / `im_read_image` / `im_reply` /
+  `im_send` / `im_send_file`（`experimental/im`）、`session_send_message`
+  （`session/tool-session-control`）、`stagehand_*` 六个（`experimental/browser-use-
+  stagehand-native`）、`document_convert` / `document_recalculate` / `document_render`
+  （`deliverables/tool-document`，Office 套件）、`list_session` / `list_workspace`
+  （`session-query/tool-session-list`）、`subagent_oar`（`experimental/tool-
+  subagent-oar`）。原文取自 DSH 0.2.3-alpha.3 的 `docs/tool-catalog.md`（生成物，
+  等价运行时 schema）。判定与 0.10.2 三处一致：特征片段取首句逐字，译文放
+  `TOOL_DESC_ZH_EXTRA`（`prompt-zh-extra.ts`），`verify-cli.mts` 逐条断言
+  「换成中文 + 英文特征清除」，并抽查 `[文件 #12.2 report.pdf]`、投递状态枚举、
+  `JSON Schema` 等标识符保持原文。
+  **审计口径**：用临时脚本从 `docs/tool-catalog.md` 取全部 86 个工具的真实
+  description，复刻 `localizeTools` 的分层判定（含正则段），改动后应
+  `exact + flavor + rule = 全部`；唯一允许的「英文残留」是 `bash` / `pwsh` 的
+  `[sandbox: file access denied under <mode> mode]` 标记（模型要靠它识别，必须原样）。
 - **审计脚本的两个口径坑**（`temp/zh-audit/audit-tool-coverage.mjs`，一次性工具）：
   - 键名正则原为 `^ {2}`（写死 2 空格），而 `TOOL_DESC_ZH.pwsh` 是 4 空格缩进，
     于是误报 `pwsh` 未覆盖——现放宽为 `^[ \t]+`。

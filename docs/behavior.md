@@ -197,6 +197,16 @@ confirm 文案自 0.1.2-alpha.2 起由上游本地化，本插件不再覆盖（
     continuable、是否启用模型选择、是否有 route defaults 追加不同尾句；
     `tool:subagent` / `tool:subagent_fork` 段落内嵌排序后的可见工具名列表）
     改用**分段替换**：固定句式逐段换中文，随条件变化的段与动态工具名原样保留。
+    DSH 0.2.3 把这些尾句改写成「立即返回子代理 name + 仍在线时自动投递完成通知
+    （通知含最终答案，除非子代理结束前发过消息）」，`tool:subagent` /
+    `tool:subagent_fork` 段落又在中间插入 `The concurrency limit of all the subagents
+    is ${n}.`：数字随部署的并发上限变化，因此另有**正则分段**（`pattern` + `$1`）保留
+    原值，旧版 id 版尾句仍留在表里兼容老宿主。MCP 段落的 replacement / retirement
+    通知（`The earlier instructions supplied by MCP server "x" no longer apply.`）同理
+    按正则分段中文化——这两个字段不进 `text`，只改 `text` 会把这句英文留在会话里。
+    词典另补齐了 **21 个此前完全没有键**的官方工具（`im_*`、`stagehand_*`、
+    `document_*`、`list_session` / `list_workspace`、`session_send_message`、
+    `subagent_oar`）：它们不是 0.2.3 新增，只是长期漏收，模型请求里一直是整段英文。
     实测覆盖 standard / ptc / minimal 与 cordis；上述官方段落均按匹配规则换中文；minimal 的 complete persona 仍只含中文 persona。
     0.11.5 起，默认 profile 中实际出现的少数第三方文本（`codex_*` 三个工具、
     `mcp__codegraph__codegraph_explore`、`mcp:codegraph` 服务器说明）也按同样的

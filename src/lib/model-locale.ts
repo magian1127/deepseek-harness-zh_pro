@@ -110,7 +110,11 @@ const TOOL_DESC_ZH: Record<string, string> = {
   update_goal: '更新当前目标。edit、pause 与 resume 需要直接的人类顶层请求；会话恢复或分叉后活动目标被解除武装时，人类以任何措辞要求继续即用 action resume 重新武装。在当前目标的自动继续期间，complete 与 blocked 也被允许。blocked 在达到配置的最小轮数之前会被拒绝；模型仍需负责判断同一条件是否持续了这些轮次，并必须在 blocked_reason 中解释。',
   ask_user_question: '当你需要确认、选择或缺少继续所需的信息时，向用户提出一个简洁的问题。发送一个或多个问题，每个都带有一个稳定 id，该 id 会在答案中原样回显。',
   todo_write: '记录并更新当前工作的结构化任务列表。每次调用都发送完整列表——它会替换之前的列表（没有部分更新，没有逐项编辑）。在开始前用它规划多步工作并展示进度：每个具体步骤加一条待办；把每个正在积极处理的待办标记为 `in_progress`——工作确实并行时（例如并发子代理或后台命令）可同时标记多个，顺序工作则一次一个；只要还有工作未完成，就应至少有一个 `in_progress` 项。任务完成的瞬间就标记 `completed`（不要批量补记），并且只有在全部工作完成后才允许没有 `in_progress` 项。琐碎的单步任务跳过列表。状态：`pending`（未开始）| `in_progress`（进行中）| `completed`（已完成）。',
-  web_search: '搜索网络以获取当前信息。在必填的 queries 数组中提供 1–4 条查询。返回一个可选的摘要答案与源 URL 列表。',
+  // 与官方描述逐句对应（`search.ts` 的 'Search the web for current information.
+  // Returns an optional summary answer and a list of source URLs.'）：条数上限是
+  // **参数** schema 的事（`1–${maxQueries} search queries`），不是工具描述的
+  // 内容，描述里写死条数会让模型以为这是工具语义的一部分，上游改上限后还会失真。
+  web_search: '搜索网络以获取当前信息。返回可选的摘要回答与来源 URL 列表。',
   web_fetch: '获取指定 HTTP(S) URL 的内容并返回解码为文本的结果。',
   skill: '加载一个可用 skill 的完整说明。在处理命名或明显匹配该 skill 的任务之前，先从会话 skill 目录中取出确切的 skill 名称并调用本工具。',
   read_image: '读取 PNG/JPEG/WebP/GIF 文件并返回图像本身。Harness 会在下一次模型请求前验证并缩小大型受支持图像，因此请直接使用本工具，而不要安装图像库或仅为检查图像而创建缩略图。独立文件可小批量并发读取。要求当前模型接受图像输入。',
@@ -340,6 +344,36 @@ const TOOL_MATCH: Record<string, string> = {
   codex_subscription_preferences: 'Read the Codex subscription response preferences',
   // 来源：packages/computer-use/tool-cua。
   cua_run_code: 'Run a TypeScript program to observe and operate desktop applications',
+  // ---- 此前漏收的官方工具（2026-12 补齐）----
+  // 这 21 个工具的描述一直是整段英文：词典没有它们的键，TOOL_MATCH 也不认识它们，
+  // 中文化对它们完全不起作用。特征片段一律取各自官方描述的首句逐字。
+  // 来源：packages/experimental/im（IM 集成）。
+  im_history: 'Read a bounded page of one IM chat you may read',
+  im_members: 'List the people a chat you may read has as members',
+  im_read: 'Read one message of an IM chat you may read',
+  im_read_file: 'Save the file of one media label',
+  im_read_image: 'Read the image of one media label',
+  im_reply: 'Publish one markdown reply to a message of an IM chat you may write',
+  im_send: 'Publish one markdown message into an IM chat you may write',
+  im_send_file: 'Publish one local file into an IM chat you may write',
+  // 来源：packages/session/tool-session-control。
+  session_send_message: 'Send a message to an independent session',
+  // 来源：packages/experimental/browser-use-stagehand-native。
+  stagehand_act: 'Perform one natural-language browser action',
+  stagehand_extract: 'Extract page data using the configured Stagehand model',
+  stagehand_navigate: 'Navigate a Stagehand browser tab to a URL',
+  stagehand_observe: 'Find browser actions matching an instruction',
+  stagehand_screenshot: 'Capture a Stagehand tab screenshot',
+  stagehand_tabs: 'List, create, select, or close a Stagehand browser tab',
+  // 来源：packages/deliverables/tool-document。
+  document_convert: 'Convert a document to another format',
+  document_recalculate: 'Recalculate spreadsheet formulas',
+  document_render: 'Render document pages, slides, or worksheet areas as images',
+  // 来源：packages/session-query/tool-session-list。
+  list_session: 'List non-subagent sessions by latest human prompt time',
+  list_workspace: 'List workspaces in registry order',
+  // 来源：packages/experimental/tool-subagent-oar。
+  subagent_oar: 'Delegate a self-contained task to a configured external agent',
 }
 
 // ============ 多 flavor 官方工具描述 ============
@@ -469,6 +503,13 @@ const TOOL_DESC_REPLACEMENTS: Record<string, { match: string; replacements: Read
         en: 'Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation\'s context. The subagent returns its result, not its intermediate steps.',
         zh: '将自包含的任务委派给子代理（在自身上下文中工作的独立代理），以卸载专注、独立的工作——研究、范围明确的实现、分析——使其不消耗本对话的上下文。子代理返回其结果而非中间步骤。',
       },
+      // 0.2.3 改写：返回 id → 返回 name，并把「完成时通知你」扩成「仍在线时自动投递
+      // 完成通知 + 通知含最终答案（除非子代理临近结束前发了消息）」。旧句保留一行，
+      // 老宿主与已 admitted 的老会话仍按 id 版文本替换。
+      {
+        en: ' This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing.',
+        zh: ' 本工具启动一个独立管理的子代理并立即返回其名称。如果你在它完成时仍在线，运行时会自动投递它的完成通知；完成通知会包含它的最终答案，除非子代理在结束前给你发了消息。',
+      },
       {
         en: ' This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes.',
         zh: ' 本工具启动一个独立管理的子代理并立即返回其 id。运行时会在它完成时通知你。',
@@ -476,6 +517,11 @@ const TOOL_DESC_REPLACEMENTS: Record<string, { match: string; replacements: Read
       {
         en: ' The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.',
         zh: ' 子代理用 `send_message` 报告结果；运行期间可用 `send_message` 引导它，结束后也可继续其对话。',
+      },
+      // 0.2.3 删掉了上文「子代理用 send_message 报告结果」，只留引导/续聊句。
+      {
+        en: ' Use `send_message` to steer it while running or continue its conversation after it finishes.',
+        zh: ' 运行期间可用 `send_message` 引导它，结束后也可继续其对话。',
       },
       {
         en: ' The completion notice includes its final answer. This backend does not accept follow-up messages.',
@@ -510,6 +556,13 @@ const TOOL_DESC_REPLACEMENTS: Record<string, { match: string; replacements: Read
         en: 'Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation\'s context — a follow-up analysis, a review, a continuation — without consuming this conversation\'s context for the work itself. You receive its result, not its intermediate steps.',
         zh: '将任务委派给继承本对话的子代理：一个以到目前为止所有已完成轮次为种子的子代理（它看不到当前进行中的轮次）。当子任务建立在本对话上下文之上时使用——后续分析、审阅、延续——而不让这项工作本身消耗本对话的上下文。你收到的是其结果而非中间步骤。',
       },
+      // 0.2.3 改写：返回 id → 返回 name，并把「完成时通知你」扩成「仍在线时自动投递
+      // 完成通知 + 通知含最终答案（除非子代理临近结束前发了消息）」。旧句保留一行，
+      // 老宿主与已 admitted 的老会话仍按 id 版文本替换。
+      {
+        en: ' This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing.',
+        zh: ' 本工具启动一个独立管理的子代理并立即返回其名称。如果你在它完成时仍在线，运行时会自动投递它的完成通知；完成通知会包含它的最终答案，除非子代理在结束前给你发了消息。',
+      },
       {
         en: ' This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes.',
         zh: ' 本工具启动一个独立管理的子代理并立即返回其 id。运行时会在它完成时通知你。',
@@ -517,6 +570,11 @@ const TOOL_DESC_REPLACEMENTS: Record<string, { match: string; replacements: Read
       {
         en: ' The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.',
         zh: ' 子代理用 `send_message` 报告结果；运行期间可用 `send_message` 引导它，结束后也可继续其对话。',
+      },
+      // 0.2.3 删掉了上文「子代理用 send_message 报告结果」，只留引导/续聊句。
+      {
+        en: ' Use `send_message` to steer it while running or continue its conversation after it finishes.',
+        zh: ' 运行期间可用 `send_message` 引导它，结束后也可继续其对话。',
       },
       {
         en: ' The completion notice includes its final answer. This backend does not accept follow-up messages.',
@@ -628,11 +686,15 @@ const SYSTEM_SECTION_ZH: Record<string, { variants: ReadonlyArray<SystemSectionV
 // tool:web_search 等）被按名误盖回内置旧版——与 TOOL_MATCH 同一原则。
 // plan:policy 文本来自 preset 配置，维持 en 逐字守卫；tools:sdk 是分段替换：
 // 只翻固定说明文字，生成的 SDK 代码声明保留英文（那是模型的工具绑定）。
+/** 分段替换的一段：字面 `en` 片段，或带捕获组的 `pattern`（译文里用 `$1`
+ *  保留官方动态值，例如子代理并发上限、MCP 服务器名）。 */
+type SectionPart = { en: string; zh: string } | { pattern: RegExp; zh: string }
+
 type SectionRule =
   | string
   | { zh: string; en: string }
   | { zh: string; match: string }
-  | { replacements: ReadonlyArray<{ en: string; zh: string }> }
+  | { replacements: ReadonlyArray<SectionPart> }
 
 // tools:sdk（PTC 模式「## Writing code for run_code」）的分段替换表：
 // TS 与 Python 两个 SDK 渲染器的固定说明模板逐段精确替换，生成代码保留。
@@ -867,6 +929,12 @@ const SECTION_ZH: Record<string, SectionRule> = {
         en: ' together in one assistant message and continue useful work while they run.',
         zh: '），并在它们运行时继续有用工作。',
       },
+      // 0.2.3 起模板在这句之后插入 `The concurrency limit of all the subagents is
+      // ${n}.`：数字随部署的 maxActiveSubagents 变化，用正则段保留原值。
+      {
+        pattern: /The concurrency limit of all the subagents is (\d+)\./,
+        zh: '所有子代理的并发上限为 $1。',
+      },
       // 0.2.2 起上游把下面三句重新加回模板（0.2.1-rc.2 曾删过「When only
       // waiting …」）。只翻前两句会让后半整段英文残留——旧版本正是这样漏的。
       {
@@ -892,6 +960,10 @@ const SECTION_ZH: Record<string, SectionRule> = {
       {
         en: ' together in one assistant message and continue useful work while they run.',
         zh: '），并在它们运行时继续有用工作。',
+      },
+      {
+        pattern: /The concurrency limit of all the subagents is (\d+)\./,
+        zh: '所有子代理的并发上限为 $1。',
       },
       {
         en: ' When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn.',
@@ -997,7 +1069,15 @@ const SECTION_ZH: Record<string, SectionRule> = {
   },
   // codegraph MCP 服务器自带说明：逐段替换，保留服务器尾部动态追加的版本提示。
   'mcp:codegraph': {
-    replacements: CODEGRAPH_SECTION_REPLACEMENTS,
+    replacements: [
+      ...CODEGRAPH_SECTION_REPLACEMENTS,
+      // replacement / retirement 通知（官方在同一 section 上把旧说明标记失效）：
+      // 服务器名内联在这句里，用正则段保留原名。
+      {
+        pattern: /The earlier instructions supplied by MCP server (.+?) no longer apply\./,
+        zh: 'MCP 服务器 $1 先前的说明不再适用。',
+      },
+    ],
   },
   // CUA 工具指导段：平台相关（Windows 版），匹配首句守卫；其它平台保持原文。
   'computer-use:dsh-cua': {
@@ -1101,35 +1181,52 @@ function localizePersona(assembly: unknown): void {
  * tool:read/tool:edit、智谱的 tool:web_search）描述的是另一套机制，不含官方
  * 片段，因此保持原样，不会被按名盖回内置旧版。replacements 条目对原文做
  * 分段精确替换（tools:sdk：固定说明翻中文，生成的 SDK 代码声明保留英文）。 */
+/** 按表逐段替换：字面片段用 split/join（全量替换），正则段用 replace（保留捕获值）。 */
+function applySectionReplacements(text: string, parts: ReadonlyArray<SectionPart>): string {
+  let merged = text
+  for (const part of parts) {
+    merged = 'en' in part ? merged.split(part.en).join(part.zh) : merged.replace(part.pattern, part.zh)
+  }
+  return merged
+}
+
+/** 对单段文本套用一条规则；规则不适用时返回 undefined（保持原文）。 */
+function localizeSectionText(rule: SectionRule, text: string): string | undefined {
+  if (typeof rule === 'string') return rule
+  if ('replacements' in rule) return applySectionReplacements(text, rule.replacements)
+  if ('en' in rule) {
+    // 0.1.5 起 plan:policy 预设使用 `|` 字面块，解析后文本以单个
+    // '\n' 结尾；旧预设用 `>-` 折叠无尾换行。两种 chomping 都兼容。
+    return text === rule.en || text === rule.en + '\n' ? rule.zh : undefined
+  }
+  return text.includes(rule.match) ? rule.zh : undefined
+}
+
 function localizeSections(assembly: unknown): void {
   const sections = (assembly as { sections?: unknown[] } | undefined)?.sections
   if (!Array.isArray(sections)) return
   for (const section of sections) {
     if (section === null || typeof section !== 'object') continue
-    const entry = section as { name?: unknown; text?: unknown }
+    const entry = section as { name?: unknown; text?: unknown; replacement?: unknown; retirement?: unknown }
     if (typeof entry.name !== 'string') continue
     const rule = SECTION_ZH[entry.name]
     if (rule === undefined) continue
-      if (typeof entry.text !== 'string' || entry.text === '') continue
-      const text = entry.text
-      if (typeof rule === 'string') {
-        entry.text = rule
-        continue
+    if (typeof entry.text === 'string' && entry.text !== '') {
+      const localized = localizeSectionText(rule, entry.text)
+      if (localized !== undefined) entry.text = localized
+    }
+    // 官方 section 还有 replacement / retirement 两个通知字段（例如 MCP 段的
+    // `The earlier instructions supplied by MCP server "x" no longer apply.`）：
+    // 它们不进 text，却是模型真实收到的上下文，只改 text 会把这句英文留在会话里。
+    // 只有分段表能表达它们（含动态服务器名），整串/特征规则不动这两个字段。
+    if (typeof rule === 'object' && 'replacements' in rule) {
+      for (const field of ['replacement', 'retirement'] as const) {
+        const value = entry[field]
+        if (typeof value === 'string' && value !== '') {
+          entry[field] = applySectionReplacements(value, rule.replacements)
+        }
       }
-      if ('replacements' in rule) {
-        let merged = text
-        for (const part of rule.replacements) merged = merged.split(part.en).join(part.zh)
-        entry.text = merged
-        continue
-      }
-      if ('en' in rule) {
-        // 0.1.5 起 plan:policy 预设使用 `|` 字面块，解析后文本以单个
-        // '\n' 结尾；旧预设用 `>-` 折叠无尾换行。两种 chomping 都兼容。
-        if (text === rule.en || text === rule.en + '\n') entry.text = rule.zh
-        continue
-      }
-      if (!text.includes(rule.match)) continue
-      entry.text = rule.zh
+    }
   }
 }
 
