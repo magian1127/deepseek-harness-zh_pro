@@ -46,8 +46,9 @@ import { installModelLocale } from './model-locale.js'
 import { installContextLocale } from './context-locale.js'
 import { loadSchemastery } from './schemastery.js'
 import {
-  cleanHotDir, disposeLiveEntries, hotMount, hotUnmount, liveEntryNames,
-  readSnapshot, snapshotNames,
+  bundleRemovals, cancelHotMountArbitration, cleanHotDir, disposeEntriesByIds,
+  disposeLiveEntries, hotMount, hotMountIds, hotUnmount, liveEntryNames, readSnapshot,
+  scheduleHotMountArbitration, snapshotNames,
 } from './hot-mount.js'
 import { installPreMountCacheEviction, installSelfHotReload, installUnloadCacheEviction } from './hot-reload.js'
 import { installSessionDeleteRoute } from './session-delete.js'
@@ -103,23 +104,47 @@ async function reconcile(ctx: HostContext) {
     lastSnapshot = snapshot
     return
   }
-  const before = snapshotNames(lastSnapshot)
+  const previous = lastSnapshot
+  const before = snapshotNames(previous)
   const after = snapshotNames(snapshot)
   lastSnapshot = snapshot
   const removed = [...before].filter((name) => !after.has(name))
   const added = [...after].filter((name) => !before.has(name))
+  // 官方「关闭插件」只从 bundles 移除、保留 dependency，因此不会出现在上面的
+  // removed 里；本插件若热挂载过它，必须自己撤掉，否则它会在 DSH 已经卸载之后
+  // 继续跑（用户以为关了，实际还在）。没有挂载账的包一律不动 —— 那是 DSH 自己的事。
+  const unreferencedBundles = bundleRemovals(previous, snapshot)
+  for (const packageName of unreferencedBundles) {
+    if (packageName === PKG) continue
+    const ownIds = hotMountIds(packageName)
+    if (ownIds === undefined) continue
+    await hotUnmount(packageName)
+    await disposeEntriesByIds(ctx, [...ownIds])
+    log(`bundle 已关闭: ${packageName}，已撤掉本插件的热挂载条目`)
+  }
 
   for (const packageName of removed) {
     if (packageName === PKG) {
       await selfCleanup(ctx)
       return
     }
+    // 只撤销本插件自己挂的条目：按行 id（`zh-` 前缀）精确移除。按包名扫全
+    // Loader 会把 DSH 自己加载的 bundle 行一起拆掉，与宿主的 HMR 移除撞车。
+    const ownIds = hotMountIds(packageName)
     await hotUnmount(packageName)
-    await disposeLiveEntries(ctx, packageName)
+    if (ownIds !== undefined) await disposeEntriesByIds(ctx, [...ownIds])
+  }
+  if (added.length > 0) {
+    // 诊断（issue #17）：把本次新增与「判据认为已在线」的名单一起打出来。
+    // 复现者贴这一行就能区分「判据没命中」和「与宿主 HMR 抢跑」。
+    log(`热装卸 reconcile: 新增 ${added.join(', ')}；已在线 ${[...liveEntryNames(ctx)].join(', ') || '(空)'}`)
   }
   for (const packageName of added) {
     if (liveEntryNames(ctx).has(packageName)) continue
-    await hotMount(ctx, profileDir, packageName)
+    // 挂载后安排两次延时复查：DSH 的 HMR 若随后也把同一个包挂上来（manifest
+    // 变化默认会触发 profile 重组），本插件在这里让位，避免 client-modules
+    // 报「同包多源」并连带打崩整张客户端表与四类注册。
+    if (await hotMount(ctx, profileDir, packageName)) scheduleHotMountArbitration(ctx, packageName)
   }
   // 智谱插件热挂载/移除会改变 web_search 工具壳的让位判定（智谱在 → 让位，
   // 智谱移除 → 本插件补壳），重新评估已存活 Agent 的壳状态。
@@ -300,6 +325,7 @@ export function apply(ctx: HostContext, config: Record<string, unknown> = {}): v
 
     return () => {
       if (debounceTimer !== null) clearTimeout(debounceTimer)
+      cancelHotMountArbitration()
       try {
         unwatchFile(file, listener)
       } catch {

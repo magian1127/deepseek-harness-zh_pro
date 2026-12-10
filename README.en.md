@@ -78,7 +78,7 @@ Reader rows (same card, right after the search rows):
 
 | Feature | Default | Description |
 | --- | --- | --- |
-| Service monitor | Off | Shows local listening services started during the conversation; hover resolves the process and click reveals its location; the left panel shows at most 10 rows per screen and pages when there are more |
+| Service monitor | Off | Shows local listening services started during the conversation; hover resolves the process and click reveals its location; the left panel shows at most 10 rows per screen and pages when there are more; click its heading to collapse it down to the latest entry |
 | Workspace panel | On | Keeps the monitor panel between the session list and Settings |
 | Sidebar monitor tab | On | Adds a "Service monitor" tab in the right sidebar (entry on the guide page), with per-entry actions to exclude, always watch, or kill the process |
 | Refresh interval | 10 seconds | Range 2–300 seconds; polling pauses while the page is hidden |
@@ -210,7 +210,7 @@ Removal is profile-scoped; short-lived profiles stop loading it on their next in
 
 | Data | Storage |
 | --- | --- |
-| Chinese completion, thinking display, stats, archived-session view, session deletion, session multi-select, service monitor, and the three cards' open state | Browser localStorage: `deepseek-harness-zh_pro:enhancements` |
+| Chinese completion, thinking display, stats, archived-session view, session deletion, session multi-select, service monitor (including the left panel's collapsed state), and the three cards' open state | Browser localStorage: `deepseek-harness-zh_pro:enhancements` |
 | Agent-role localization, tool-description localization, injected-context localization, web search, search backend priority, results per query, keyless web reader, fetch backend priority, prompt toggle/text/target, and auto-archive days | DSH `settings.yaml`, namespace `dsh-zh` |
 | Optional Tavily API key (when present, search prefers Tavily) | DSH credentials: key `TAVILY_API_KEY` under the `refs:` section of `${DSH_HOME:-~/.dsh}/.credentials.yaml`, or an environment variable of the same name (read on every call, never cached); you can also add or clear it right in the "Web search" settings card (same location; the UI only ever sees a masked hint) |
 

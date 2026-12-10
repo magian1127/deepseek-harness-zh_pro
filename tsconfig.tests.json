@@ -9,6 +9,7 @@
   "include": [
     "src/verify-pairs.cts",
     "src/verify-archive.cts",
-    "src/verify-cli.mts"
+    "src/verify-cli.mts",
+    "src/verify-hotmount.mts"
   ]
 }

@@ -30,6 +30,10 @@
 //   - 面板条目排序：自动发现条目（绿点 + 地址 + 存活时长，按启动时间
 //     新→旧）排最上——新服务一出现即在顶部；自定义在线条目排其后；
 //     离线的自定义条目自动沉底。
+//   - 左栏面板标题可点击收起（serviceMonitorPanelCollapsed，默认展开）：
+//     收起后下方只显示排序后的**最新一条**监控（其余行隐藏、翻页箭头不出现），
+//     再次点击标题展开；收起态存 localStorage，跨会话与刷新保持。
+//     右栏 tab 不参与收起（正文自带容器与滚动）。
 //   - 无任何条目（无自定义项且无自动发现）时列表区显示空态提示。
 //   - 由「服务监控」开关（serviceMonitorEnabled，localStorage，默认关——
 //     归属/定位按平台尽力而为）控制；关闭时注销 tab 类型并停止轮询，
@@ -69,6 +73,15 @@ const SERVICE_MONITOR_CSS = [
   '[data-dsh-zh-service-monitor][data-mount="tab"] [data-dsh-zh-sm-list]{flex:1 1 auto;min-height:0;max-height:none}',
   '[data-dsh-zh-sm-head]{display:flex;align-items:center;gap:6px;padding:2px 6px 6px;',
   'color:var(--dsw-alias-label-tertiary,#666);font-weight:600;user-select:none}',
+  // 左栏形态的标题是收起/展开按钮（整行可点）：重置按钮外观，右侧一枚
+  // chevron 指示状态（展开朝下、收起朝右）。右栏 tab 标题保持纯文本。
+  'button[data-dsh-zh-sm-head]{width:100%;box-sizing:border-box;border:0;background:transparent;',
+  'font:inherit;font-size:12px;line-height:18px;cursor:pointer;text-align:left;border-radius:6px}',
+  'button[data-dsh-zh-sm-head]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,0.14))}',
+  'button[data-dsh-zh-sm-head]:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4D6BFE);outline-offset:-2px}',
+  '[data-dsh-zh-sm-chevron]{flex:none;display:inline-flex;align-items:center;transition:transform .16s ease}',
+  '[data-dsh-zh-sm-chevron] svg{width:12px;height:12px;display:block}',
+  '[data-dsh-zh-service-monitor][data-collapsed="true"] [data-dsh-zh-sm-chevron]{transform:rotate(-90deg)}',
   '[data-dsh-zh-sm-count]{margin-left:auto;flex:none;min-width:18px;text-align:center;',
   'padding:0 5px;border-radius:9px;font-weight:500;font-variant-numeric:tabular-nums;',
   'background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,0.14))}',
@@ -85,6 +98,12 @@ const SERVICE_MONITOR_CSS = [
   'max-height:calc(var(--dsh-zh-sm-row-h) * 10 + var(--dsh-zh-sm-row-gap) * 9);',
   'scrollbar-width:none;-ms-overflow-style:none}',
   '[data-dsh-zh-sm-list]::-webkit-scrollbar{width:0;height:0;display:none}',
+  // 左栏收起态（点标题收起）：列表只留排序后的第一条（最新监控），其余行
+  // 隐藏，高度收紧到一行；一条不会溢出，翻页箭头强制不显示。
+  '[data-dsh-zh-service-monitor][data-collapsed="true"]:not([data-mount="tab"]) [data-dsh-zh-sm-list]{',
+  'max-height:var(--dsh-zh-sm-row-h);overflow:hidden}',
+  '[data-dsh-zh-service-monitor][data-collapsed="true"]:not([data-mount="tab"]) [data-dsh-zh-sm-item]:nth-child(n+2){display:none}',
+  '[data-dsh-zh-service-monitor][data-collapsed="true"]:not([data-mount="tab"]) [data-dsh-zh-sm-more]{display:none!important}',
   '[data-dsh-zh-sm-empty]{padding:18px 12px;color:var(--dsw-alias-label-tertiary,#666);font-size:12px;line-height:1.7}',
   '[data-dsh-zh-sm-item]{display:flex;align-items:center;gap:8px;padding:5px 8px;margin:0;',
   'border:0;border-radius:8px;background:transparent;cursor:pointer;font:inherit;',
@@ -217,6 +236,9 @@ const SERVICE_MONITOR_COPY = {
     moreUp: '回到顶部',
     moreDownAria: '查看更多服务（还有 {n} 条）',
     moreUpAria: '回到服务列表顶部',
+    // 左栏面板标题：点击收起（只显示最新一条）/ 再次点击展开。
+    collapseHint: '点击收起（只显示最新一条）',
+    expandHint: '点击展开服务监控',
   },
   en: {
     title: 'Service monitor',
@@ -272,6 +294,9 @@ const SERVICE_MONITOR_COPY = {
     moreUp: 'Back to top',
     moreDownAria: 'Show more services ({n} remaining)',
     moreUpAria: 'Back to the top of the service list',
+    // Left-panel heading: click to collapse (latest entry only) / click to expand.
+    collapseHint: 'Click to collapse (latest entry only)',
+    expandHint: 'Click to expand the service monitor',
   },
 }
 
@@ -679,13 +704,33 @@ function mountServiceMonitorPanel(mode, container) {
   // ------- 面板骨架（一次性创建，条目行按键复用） -------
   const panel = document.createElement('div')
   panel.setAttribute('data-dsh-zh-service-monitor', '')
-  const head = document.createElement('div')
+  // 左栏形态的标题是收起/展开按钮（整行可点）；右栏 tab 标题保持纯文本。
+  const head = isTab ? document.createElement('div') : document.createElement('button')
+  if (!isTab) (head as HTMLButtonElement).type = 'button'
   head.setAttribute('data-dsh-zh-sm-head', '')
   const titleEl = document.createElement('span')
   head.appendChild(titleEl)
   const countEl = document.createElement('span')
   countEl.setAttribute('data-dsh-zh-sm-count', '')
   head.appendChild(countEl)
+  // chevron（仅左栏）：展开朝下、收起朝右，由 data-collapsed 驱动 CSS 翻转。
+  if (!isTab) {
+    const chevronEl = document.createElement('span')
+    chevronEl.setAttribute('data-dsh-zh-sm-chevron', '')
+    const chevronSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    chevronSvg.setAttribute('viewBox', '0 0 16 16')
+    chevronSvg.setAttribute('fill', 'none')
+    chevronSvg.setAttribute('aria-hidden', 'true')
+    const chevronPath = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    chevronPath.setAttribute('d', 'M4 6.5L8 10.5L12 6.5')
+    chevronPath.setAttribute('stroke', 'currentColor')
+    chevronPath.setAttribute('stroke-width', '1.6')
+    chevronPath.setAttribute('stroke-linecap', 'round')
+    chevronPath.setAttribute('stroke-linejoin', 'round')
+    chevronSvg.appendChild(chevronPath)
+    chevronEl.appendChild(chevronSvg)
+    head.appendChild(chevronEl)
+  }
     const listEl = document.createElement('div')
     listEl.setAttribute('data-dsh-zh-sm-list', '')
     panel.appendChild(head)
@@ -715,6 +760,35 @@ function mountServiceMonitorPanel(mode, container) {
       moreElRef = moreEl
     }
     listElRef = listEl
+    // ------- 左栏标题收起（点击整行切换；状态持久化在设置 store） -------
+    // 收起后只显示排序后的第一条（最新监控），其余行与翻页箭头由 CSS 隐藏；
+    // data-collapsed 同时驱动 chevron 朝向与无障碍状态。
+    const readPanelCollapsed = function () {
+      return typeof settingsStore !== 'undefined' && settingsStore !== null
+        && settingsStore.getSnapshot().serviceMonitorPanelCollapsed === true
+    }
+    const syncCollapsed = function () {
+      if (isTab) return
+      const collapsed = readPanelCollapsed()
+      const copy = resolveCopy()
+      panel.setAttribute('data-collapsed', collapsed ? 'true' : 'false')
+      head.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+      const hint = collapsed ? copy.expandHint : copy.collapseHint
+      head.title = hint
+      head.setAttribute('aria-label', hint)
+    }
+    const toggleCollapsed = function () {
+      const next = !readPanelCollapsed()
+      if (typeof settingsStore !== 'undefined' && settingsStore !== null) {
+        settingsStore.set('serviceMonitorPanelCollapsed', next)
+      }
+      syncCollapsed()
+      syncMore()
+    }
+    if (!isTab) {
+      head.addEventListener('click', toggleCollapsed, false)
+      syncCollapsed()
+    }
     // 空态提示与基线端口区都仅右栏 tab 形态创建：左栏空态 = 面板整体隐藏
     // （data-hidden），不需要这两个块；误建会在左栏面板尾部留下空白块。
     let emptyEl = null
@@ -1307,6 +1381,8 @@ function mountServiceMonitorPanel(mode, container) {
     }
 
     const render = function (value) {
+    // 语言切换/外部状态变化后，先同步收起态属性与提示文案（仅左栏形态）。
+    syncCollapsed()
     const copy = resolveCopy()
     const items = value !== null && typeof value === 'object' && Array.isArray(value.items)
       ? value.items.slice(0, SERVICE_MAX_ITEMS)

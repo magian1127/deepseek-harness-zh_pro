@@ -34,6 +34,7 @@
 | `src/verify-pairs.cts` | 客户端词典、DOM、设置和生命周期回归源码；构建后生成被忽略的 `verify-pairs.cjs` |
 | `src/verify-archive.cts` | 自动归档、会话恢复与跨服务生命周期回归源码；构建后生成被忽略的 `verify-archive.cjs` |
 | `src/verify-cli.mts` | CLI、Windows shim、主机提示词和 disposer 回归源码；构建后生成被忽略的 `verify-cli.mjs` |
+| `src/verify-hotmount.mts` | 热挂载/让位回归源码（冲突跳过、按行 id 移除、降级不记账）；构建后生成被忽略的 `verify-hotmount.mjs` |
 | `verify-websearch.cjs` | 网络搜索回归脚本（provider 选择/解析/级联 + agent 工具壳 + esm-cache 逐出）；无 `.cts` 源的手写独立脚本，不由 `npm run build` 生成，`npm test` 不包含，按下方验证命令单独运行 |
 
 共享运行时真值规则见 [`../docs/runtime-hmr.md`](../docs/runtime-hmr.md)。核对 dsh-zh 上游词典或硬编码文案时，应读取当前 profile 实际加载的包，而不是本仓库 `node_modules`。
@@ -82,6 +83,7 @@ node --check bin/dsh-zh.mjs
 node verify-pairs.cjs
 node verify-archive.cjs
 node verify-cli.mjs
+node verify-hotmount.mjs
 ```
 
-首次源码安装运行 `pnpm install`（自动执行 `prepare` 生成运行产物），也可以手动运行 `npm run build`。`npm test` 会再次编译 TypeScript、生成客户端并执行三组回归；部署诊断见 `docs/troubleshooting.md`，发布验收见 `docs/release.md`。
+首次源码安装运行 `pnpm install`（自动执行 `prepare` 生成运行产物），也可以手动运行 `npm run build`。`npm test` 会再次编译 TypeScript、生成客户端并执行四组回归；部署诊断见 `docs/troubleshooting.md`，发布验收见 `docs/release.md`。

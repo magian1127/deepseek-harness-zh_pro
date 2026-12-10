@@ -35,9 +35,47 @@ function profileEntryPath(requireFromProfile: NodeRequire, name: string): string
 
 let schemasteryCache: unknown
 
+/**
+ * 解析起点：先 profile 自己（插件通常把依赖装在 profile 里，pnpm 的 hoisted
+ * 布局会把 peer 依赖提到根），再本进程的启动入口（全局安装的 dsh 或源码检出的
+ * `apps/cli` 自带 schemastery；profile 未必把它 hoist 过来）。
+ *
+ * 2026-12 实测：`profiles/<name>/node_modules` 里没有 `@deepseek-ai/schemastery`
+ * 时，只从 profile 解析会一路抛 MODULE_NOT_FOUND，`Config` 变成 undefined，
+ * configForms 随之不再提供 `dsh-zh` 命名空间 —— 设置页的主机字段全部退回默认值
+ * 且不可写，而主机侧行为仍按行 config 正常生效（值来自 profile patch）。
+ */
+function schemaAnchors(): string[] {
+  const anchors: string[] = [join(localProfileDir(), 'package.json')]
+  const entry = process.argv[1]
+  if (typeof entry === 'string' && entry !== '') anchors.push(entry)
+  return anchors
+}
+
+/**
+ * 依次用每个起点解析包的入口文件，返回第一个命中。
+ * 单个起点解析失败只说明那个上下文里没有这个包，换下一个继续；
+ * 全部失败才返回 null。
+ *
+ * @param anchors 解析起点（文件路径，`createRequire` 以此为基准）。
+ * @param name 要解析的包名。
+ * @returns 入口文件路径，或 null。
+ */
+function resolveAnchorEntry(anchors: readonly string[], name: string): string | null {
+  for (const anchor of anchors) {
+    try {
+      return profileEntryPath(createRequire(anchor), name)
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
 try {
-  const requireFromProfile = createRequire(join(localProfileDir(), 'package.json'))
-  const entry = profileEntryPath(requireFromProfile, '@deepseek-ai/schemastery')
+  const found = resolveAnchorEntry(schemaAnchors(), '@deepseek-ai/schemastery')
+  if (found === null) throw new Error('profile 与 DSH 启动入口都解析不到 @deepseek-ai/schemastery')
+  const entry = found
   const mod = (await import(pathToFileURL(entry).href)) as { default?: unknown } | null | undefined
   schemasteryCache = mod !== null && mod !== undefined && mod.default !== undefined ? mod.default : mod
 } catch (error) {
@@ -46,9 +84,12 @@ try {
 }
 
 /**
- * 静态 Config 用的 schemastery 实例。在 profile 模块解析上下文中加载，
- * 与宿主同一来源；解析失败时为 null（降级为无 schema，Config 导出 undefined）。
+ * 静态 Config 用的 schemastery 实例。先按 profile 的模块解析上下文加载，
+ * 失败再按 DSH 启动入口的上下文加载（与宿主同一来源）；都失败时为 null
+ * （降级为无 schema，Config 导出 undefined）。
  */
 export function loadSchemastery() {
   return schemasteryCache
 }
+
+export { resolveAnchorEntry, schemaAnchors }

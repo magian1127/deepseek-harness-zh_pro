@@ -1711,6 +1711,13 @@ settingsStoreUnderTest.set('serviceMonitorTargets', [{ name: '测试', host: '12
 check(JSON.stringify(settingsStoreUnderTest.getSnapshot().serviceMonitorTargets), '[{"name":"测试","host":"127.0.0.1","port":81}]', '服务监控 自定义监控项可添加')
 settingsStoreUnderTest.set('serviceMonitorTargets', [])
 
+// ---- 服务监控左栏面板收起态（默认展开；点击标题收起后只显示最新一条） ----
+check(settingsStoreUnderTest.getSnapshot().serviceMonitorPanelCollapsed, false, '服务监控 左栏面板默认展开')
+settingsStoreUnderTest.set('serviceMonitorPanelCollapsed', true)
+check(settingsStoreUnderTest.getSnapshot().serviceMonitorPanelCollapsed, true, '服务监控 左栏面板可收起')
+settingsStoreUnderTest.set('serviceMonitorPanelCollapsed', false)
+check(settingsStoreUnderTest.getSnapshot().serviceMonitorPanelCollapsed, false, '服务监控 左栏面板可再次展开')
+
 // ---- 服务监控面板（地址解析 / 归属悬停文案） ----
 const serviceMonitorUnderTest = pluginExports.serviceMonitor
 check(serviceMonitorUnderTest !== undefined, true, '服务监控 面板测试导出存在')
@@ -1817,6 +1824,18 @@ check(smPanelCss.indexOf('[data-dsh-zh-service-monitor][data-overflow="true"] [d
   '服务监控左栏 箭头仅在 data-overflow=true 时显示')
 check(smPanelCss.indexOf('[data-dsh-zh-sm-more][data-dir="up"] svg{transform:rotate(180deg)}') !== -1, true,
   '服务监控左栏 向上箭头由 data-dir=up 翻转同一枚图标')
+// 左栏标题收起（点击整行切换）：标题是按钮 + chevron；收起态列表收紧到一行、
+// 只露排序后第一条（最新监控）、翻页箭头强制隐藏。规则全部限定左栏（排除右栏 tab）。
+check(smPanelCss.indexOf('button[data-dsh-zh-sm-head]{width:100%;box-sizing:border-box;') !== -1, true,
+  '服务监控左栏 标题为整行按钮（点击收起）')
+check(smPanelCss.indexOf('[data-dsh-zh-service-monitor][data-collapsed="true"]:not([data-mount="tab"]) [data-dsh-zh-sm-list]{max-height:var(--dsh-zh-sm-row-h);overflow:hidden}') !== -1, true,
+  '服务监控左栏 收起态高度收紧到一行')
+check(smPanelCss.indexOf('[data-dsh-zh-service-monitor][data-collapsed="true"]:not([data-mount="tab"]) [data-dsh-zh-sm-item]:nth-child(n+2){display:none}') !== -1, true,
+  '服务监控左栏 收起态只显示最新一条（其余行隐藏）')
+check(smPanelCss.indexOf('[data-dsh-zh-service-monitor][data-collapsed="true"]:not([data-mount="tab"]) [data-dsh-zh-sm-more]{display:none!important}') !== -1, true,
+  '服务监控左栏 收起态不显示翻页箭头')
+check(smPanelCss.indexOf('[data-dsh-zh-service-monitor][data-collapsed="true"] [data-dsh-zh-sm-chevron]{transform:rotate(-90deg)}') !== -1, true,
+  '服务监控左栏 收起态 chevron 转向朝右')
 // 箭头状态判定（纯函数）：none / down / up 三分支 + 1px 容差。
 check(serviceMonitorUnderTest.panelMoreState(0, 280, 280), 'none', '左栏箭头 恰好一屏不溢出时不显示')
 check(serviceMonitorUnderTest.panelMoreState(0, 0, 0), 'none', '左栏箭头 几何不可知（未布局）时不显示')
@@ -1837,6 +1856,10 @@ const smMoreCopySource = fs.readFileSync(__dirname + '/lib/client/logic/service-
 check(['moreDown:', 'moreUp:', 'moreDownAria:', 'moreUpAria:'].every(function (key) {
   return smMoreCopySource.split(key).length === 3
 }), true, '服务监控左栏箭头 中英文文案键齐全（各 2 份）')
+// 收起提示文案键同样中英文各一份（标题的 title / aria-label）。
+check(['collapseHint:', 'expandHint:'].every(function (key) {
+  return smMoreCopySource.split(key).length === 3
+}), true, '服务监控左栏收起 中英文文案键齐全（各 2 份）')
 
 // 箭头与列表的联动（真实元素，非纯函数）：滚动几何用 makeFakeEl 的
 // scrollTop/scrollHeight/clientHeight；这里手工搭一个可滚动的列表 + 箭头。

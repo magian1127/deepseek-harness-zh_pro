@@ -8,10 +8,12 @@
 // serviceMonitorTabEnabled 右栏 tab 开关（默认开）——两个子开关仅在总开关
 // 开启时生效、serviceMonitorIntervalSec 面板
 // 刷新间隔（秒）、serviceMonitorTargets 自定义监控项（{ name, host, port }，
-// 常驻面板显示在线/离线）、serviceMonitorSettingsOpen 设置页分组折叠态。
+// 常驻面板显示在线/离线）、serviceMonitorPanelCollapsed 左栏面板收起态
+// （默认展开；收起后只露最新一条监控）、serviceMonitorSettingsOpen 设置页
+// 分组折叠态。
 const SETTINGS_KEY = 'deepseek-harness-zh_pro:enhancements'
 const SETTINGS_NS = 'dsh-zh-settings'
-const SETTINGS_DEFAULTS = { zhComplete: true, thinkingAuto: true, thinkMaxLines: 20, thinkMaxLinesFrom: 'latest', thinkMode: 'button', deleteSessionEnabled: true, batchOpsEnabled: true, archiveViewEnabled: true, searchToggleEnabled: true, styleSettingsOpen: false, listSettingsOpen: false, searchSettingsOpen: false, serviceMonitorEnabled: false, serviceMonitorPanelEnabled: true, serviceMonitorTabEnabled: true, serviceMonitorIntervalSec: 10, serviceMonitorTargets: [], serviceMonitorSettingsOpen: false, pluginSyncSettingsOpen: false }
+const SETTINGS_DEFAULTS = { zhComplete: true, thinkingAuto: true, thinkMaxLines: 20, thinkMaxLinesFrom: 'latest', thinkMode: 'button', deleteSessionEnabled: true, batchOpsEnabled: true, archiveViewEnabled: true, searchToggleEnabled: true, styleSettingsOpen: false, listSettingsOpen: false, searchSettingsOpen: false, serviceMonitorEnabled: false, serviceMonitorPanelEnabled: true, serviceMonitorTabEnabled: true, serviceMonitorIntervalSec: 10, serviceMonitorTargets: [], serviceMonitorPanelCollapsed: false, serviceMonitorSettingsOpen: false, pluginSyncSettingsOpen: false }
 // 自定义监控项归一化：结构合法的 { name, host, port } 才保留（防手改 localStorage 注入脏数据）。
 function normalizeServiceTargets(value) {
   if (!Array.isArray(value)) return []
@@ -51,6 +53,7 @@ let settingsSnapshot = (function () {
         serviceMonitorTabEnabled: parsed.serviceMonitorTabEnabled !== false,
         serviceMonitorIntervalSec: typeof parsed.serviceMonitorIntervalSec === 'number' ? Math.max(2, Math.min(300, Math.round(parsed.serviceMonitorIntervalSec))) : SETTINGS_DEFAULTS.serviceMonitorIntervalSec,
         serviceMonitorTargets: normalizeServiceTargets(parsed.serviceMonitorTargets),
+        serviceMonitorPanelCollapsed: parsed.serviceMonitorPanelCollapsed === true,
         serviceMonitorSettingsOpen: parsed.serviceMonitorSettingsOpen === true,
         pluginSyncSettingsOpen: parsed.pluginSyncSettingsOpen === true,
       }

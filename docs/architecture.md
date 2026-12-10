@@ -73,6 +73,20 @@ keyed 槽位 `sidebar.right.pane.tab`/`.title` 按 id 分发 React 容器与活�
 若 bundle 行已经在线，监督器只删除临时行，不再创建运行时条目。所有路径最终都收敛为单实例；
 重复使用同一个 id 会触发 `duplicate loader entry id` 并阻止启动。
 
+### 其它插件（reconcile 与让位）
+
+同一个监督器还负责**其它**插件：profile `package.json` 的 `dependencies ∪ dsh.profile.bundles`
+差集驱动它们的运行时挂载/卸载。但 DSH 自身也会为 `dsh.profile.bundles` 变化重新组合配置
+（`base` bundle 默认挂 `hmr` 行，它监听 manifest 并调 `reconcileProfile()`），两条路径对同一个包
+会各挂一份 Loader 条目；`client-modules` 以「同包多源」拒绝整张客户端表，宿主侧注册随之全部重复。
+因此监督器遵循三条约束：
+
+- 挂载前先看 bundle patch 的行 id 是否已在 Loader 里（DSH 用原始 id，本插件生成 `zh-` 前缀）——已在就跳过；
+- 挂载后 1.5s 与 4s 各复查一次，若同名条目出现两份，本插件撤销自己那份（让位，日志「热挂载让位」）；
+- 卸载只按自己的行 id 精确移除，不按包名扫全 Loader。
+
+让位后插件仍由 DSH 自己运行；HMR 行被关闭或缺失时没有第二条路径，此时本插件就是免重启的唯一通道。
+
 ## 卸载与自愈
 
 CLI 和官方 remove 都会删除依赖声明。主机监督器发现本包被移除时，会：

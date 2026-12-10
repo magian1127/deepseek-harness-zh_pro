@@ -20,6 +20,7 @@ copyDirectory(join(buildRoot, 'scripts'), join(root, 'scripts'))
 copyFileSync(join(buildRoot, 'verify-pairs.cjs'), join(root, 'verify-pairs.cjs'))
 copyFileSync(join(buildRoot, 'verify-archive.cjs'), join(root, 'verify-archive.cjs'))
 copyFileSync(join(buildRoot, 'verify-cli.mjs'), join(root, 'verify-cli.mjs'))
+copyFileSync(join(buildRoot, 'verify-hotmount.mjs'), join(root, 'verify-hotmount.mjs'))
 
 try {
   chmodSync(join(root, 'bin', 'dsh-zh.mjs'), 0o755)

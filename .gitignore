@@ -292,6 +292,7 @@ node_modules/
 /verify-cli.mjs
 /verify-pairs.cjs
 /verify-archive.cjs
+/verify-hotmount.mjs
 *.map
 coverage/
 .nyc_output/

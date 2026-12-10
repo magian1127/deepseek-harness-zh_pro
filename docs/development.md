@@ -788,7 +788,7 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
 - **样式断言用字符串包含**：菜单卡片与归档行灰阶是纯 CSS 常量，写错是静默失败，
   用 `viewCss.indexOf(...)` 钉住关键声明（已反向验证：删掉声明即失败）。
 
-## 服务监控左栏面板：10 行上限 + 隐藏滚动条 + 翻页箭头
+## 服务监控左栏面板：10 行上限 + 隐藏滚动条 + 翻页箭头 + 标题收起
 
 `service-monitor.ts` 的左栏面板一屏最多 10 行，超出靠滚轮或列表下方的箭头翻页，
 且不显示滚动条。三个实现要点：
@@ -808,6 +808,16 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
   现在箭头 `align-self:center` 排在列表下方，不遮挡、不改变行数上限。
 - **限高与箭头都只作用于左栏**：选择器带 `:not([data-mount="tab"])`，右栏 tab 维持
   `max-height:none` 撑满容器（原行为）。改这块务必验证 tab 形态没被牵连。
+- **标题收起用 `data-collapsed` 驱动纯 CSS，不重建行 DOM**：左栏形态的标题是
+  `<button data-dsh-zh-sm-head>`（右栏 tab 保持 `div`，不参与收起），点击切换设置
+  store 的 `serviceMonitorPanelCollapsed`（默认 `false` = 展开）后就地写
+  `data-collapsed` 与 `aria-expanded`，chevron 由 CSS `rotate(-90deg)` 转向。收起态
+  由三条规则表达：列表 `max-height:var(--dsh-zh-sm-row-h)`、
+  `[data-dsh-zh-sm-item]:nth-child(n+2){display:none}`（只露排序后第一条 = 最新监控）、
+  `[data-dsh-zh-sm-more]{display:none!important}`；三条都带
+  `:not([data-mount="tab"])`。行元素只被隐藏、不被移除，所以收起后的首行仍可悬停
+  查进程、点击定位目录。`syncCollapsed()` 在每次 `render()` 开头重读 store，语言
+  切换与外部状态变化都能同步文案与属性。
 - **箭头状态判定放在纯函数里**（`servicePanelMoreState`，按 `scrollTop` /
   `scrollHeight` / `clientHeight` 返回 `none`/`down`/`up`），DOM 侧只做就地写入。
   这样三分支与 1px 容差可以直接单测（缩放 1.25/1.5 倍时行高会有小数舍入，
@@ -821,6 +831,9 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
 
 变异验证（`temp/` 下的一次性装置，不入库）：删 `max-height`、分别删三套滚动条声明、
 把翻转判定改成永远 `down`、去掉 `:not([data-mount="tab"])` 限定——六项都应被抓到。
+收起相关的回归在 `verify-pairs.cts`：设置 store 字段默认值/读写三连，加上
+`panelCss` 里的按钮、单行限高、`nth-child(n+2)`、箭头强制隐藏、chevron 旋转五处
+字符串断言，以及中英文 `collapseHint:` / `expandHint:` 文案键计数。
 
 > 注意：用 PowerShell 给源文件做字符串替换来验证时，`String.Replace` 在单引号
 > 内容下容易被解析成字符重载（报「String must be exactly one character long」），
@@ -1027,6 +1040,42 @@ Host 半边热通道（2026-10-17 重写，逐层实测后的结论；实现见 
   `config.searchProvider.get()` 早就是 `dsh-zh-web`。
 - 运行通道细节见 [`../docs/runtime-hmr.md`](../runtime-hmr.md)；
   部署诊断见 [`troubleshooting.md`](troubleshooting.md)「主机文件修改后没有热重载」。
+
+### 其它插件的热装卸与让位仲裁（hot-mount，issue #17）
+
+`hot-mount.ts` 的 `reconcile` 由 profile `package.json` 的 `watchFile` 驱动，
+对 `dependencies ∪ dsh.profile.bundles` 的差集做挂载/卸载。2026-12 起补了三条硬约束：
+
+1. **挂载前判据双通道**：`liveEntryNames`（Loader 条目的 `name`）之外，还比对
+   bundle patch 插入行的**原始 id**（`liveEntryIds`）。DSH 自己加载 bundle 时用的是
+   patch 里写的原始 id，本插件生成的是 `zh-<id>`；两个前缀不重叠，
+   所以「原始 id 已在 Loader 里」＝该 bundle 已由宿主加载，直接跳过，不再制造第二份。
+   判据放在 `loadHotTree` 之前，跳过的路径不做任何 import 尝试，也不打印与本包无关的
+   「热挂载能力不可用」告警。
+2. **让位仲裁**：DSH 的 HMR 行默认启用（`base` bundle 的 `hmr` 行），profile manifest
+   的 bundles 变化会触发 `reconcileProfile()` 重新组合——比本插件的 1s 轮询 + 500ms
+   防抖慢 1–3s（它要先比对全 profile 的模块）。抢跑窗口里两边会各挂一份同名条目，
+   client-modules 直接以「同包多源」拒绝整张客户端表，随后 prompt section / 工具 /
+   HTTP 路由 / 侧栏 tab 全部 already registered。`findRivalEntries` 把「同 name、
+   且 id 不是本插件 `zh-` 前缀」的条目录为竞争者；`scheduleHotMountArbitration`
+   在挂载后 1.5s 与 4s 各复查一次，命中就 `hotUnmount` 自己那份并告警
+   「热挂载让位」。**保留热挂载而不是一律不挂**：HMR 行被关闭/缺失或组合失败时，
+   本插件仍是免重启的唯一通道。定时器随 supervisor 的 `ctx.effect` 清理。
+3. **移除只按行 id**：`removed` 分支先取 `hotMountIds(packageName)` 再 `hotUnmount`，
+   有账目时用 `disposeEntriesByIds` 精确移除。绝不按包名调 `disposeLiveEntries`
+   扫全 Loader——那会把 DSH 自己加载的 bundle 行一起拆掉（`disposeLiveEntries`
+   现在只服务于本插件的 `selfCleanup`）。`hotMount` 见到 `handles` 有账但条目已不在
+   Loader 时会清账重挂，避免停在「以为活着」的假状态。
+4. **禁用 bundle 也是撤销信号**：官方「关闭插件」只把包从 `dsh.profile.bundles` 移除、
+   保留 `dependencies`，所以 `snapshotNames`（deps ∪ bundles）的差集是空——`removed`
+   看不到它。`bundleRemovals(previous, snapshot)` 单列这类变化，调用方只对
+   `hotMountIds` 有账的包动手；没挂过的包一律不碰（那是 DSH 自己的卸载职责）。
+   漏掉这一步的后果是僵尸：DSH 已卸载、本插件的临时条目还在跑，用户以为关了实际没关。
+
+回归在 `verify-hotmount.mts`（挂载前冲突跳过、跳过时不生成 `hot-*.yml`、降级不记假账、
+按 id 移除不碰宿主行、仲裁空路径）。**不覆盖**：真实 Cordis Include 挂载与延时仲裁
+的实际触发需要长跑进程，验收方式是装一个有 `dsh.bundle` + `dsh.client` 的插件后看
+日志是否只出现「热挂载让位」而不再出现 `resolves from multiple active Loader sources`。
 
 
 ### 上下文注入中文化（context-locale）
