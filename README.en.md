@@ -5,7 +5,7 @@
 **语言 / Language:** [中文](README.md) · [English](README.en.md)
 
 <p align="center">
-    <img alt="Version 0.11.5" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.11.5-5965d8">
+    <img alt="Version 0.11.6" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.11.6-5965d8">
   <img alt="Interface Chinese" src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-%E4%B8%AD%E6%96%87-4aa3ff">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-3b7a57">
 </p>
@@ -91,9 +91,13 @@ for full interaction, data, and safety boundaries (Chinese).
 
 ## Requirements
 
-- DeepSeek Harness `>=0.2.0-rc.2 <0.3.0` (declared as `engines.dsh`, covering the whole
-  0.2.x family; 0.1.x and earlier are rejected by DSH's plugin compatibility check);
-  full UI uses `web`
+- DeepSeek Harness `>=0.3.0-rc.1 <0.4.0-0` (declared as `engines.dsh`; DSH evaluates it on
+  install, on profile startup and on patch-row admission, so older runtimes refuse to
+  install or load this package)
+- Every adaptation to a newer DSH raises that lower bound, so an older DSH can never install
+  or load the newer plugin; if the plugin "disappears" after a DSH upgrade, check the startup
+  output for `skipping profile bundle` and the required range
+- Full UI uses `web`
 - Node.js `^22.19.0 || >=24.0.0`
 
 > DSH 0.2.1 removed the built-in `{{cwd}}` prompt variable (the working directory is now

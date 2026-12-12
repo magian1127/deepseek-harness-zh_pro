@@ -5,7 +5,7 @@
 **语言 / Language:** [中文](README.md) · [English](README.en.md)
 
 <p align="center">
-    <img alt="版本 0.11.5" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.11.5-5965d8">
+    <img alt="版本 0.11.6" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.11.6-5965d8">
   <img alt="界面 中文" src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-%E4%B8%AD%E6%96%87-4aa3ff">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-3b7a57">
 </p>
@@ -86,8 +86,11 @@
 
 ## 环境要求
 
-- DeepSeek Harness `>=0.2.0-rc.2 <0.3.0`（清单 `engines.dsh` 声明，覆盖 0.2.x 全家族；
-  0.1.x 及更早会被 DSH 的插件兼容检查拒绝加载）；完整 UI 使用 `web`
+- DeepSeek Harness `>=0.3.0-rc.1 <0.4.0-0`（清单 `engines.dsh` 声明；DSH 在安装、
+  profile 启动与 patch 行准入三处按它判定，低于 0.3.0-rc.1 的版本会拒绝安装/加载本包）
+- 每次适配新的 DSH 版本后，本包会同步抬高这个下界：旧版 DSH 不允许安装或载入新版插件，
+  升级 DSH 后若插件"消失"，先看启动输出里的 `skipping profile bundle` 与版本要求
+- 完整 UI 使用 `web`
 - Node.js `^22.19.0 || >=24.0.0`
 
 > DSH 0.2.1 移除了内置 `{{cwd}}` 提示词变量（工作目录改由 working-directory 服务提供）。

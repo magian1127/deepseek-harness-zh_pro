@@ -47,7 +47,7 @@ npm test
 - `dsh.bundle.patch → ./cordis.patch.yml`；
 - `dsh.client` 的 web 平台、立即加载和依赖包名。
 
-### `engines` 门禁（DSH 0.2.1 起）
+### `engines` 门禁（DSH 0.2.1 起；当前基线 0.3.0-rc.1）
 
 DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatibility.ts`）
 先看清单有没有 `engines.dsh`：**有则它单独决定结果，`peerDependencies` 完全被忽略**；
@@ -59,21 +59,29 @@ DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatib
 ```jsonc
 "engines": {
   "node": "^22.19.0 || >=24.0.0",
-  "dsh": ">=0.2.0-rc.2 <0.3.0-0"
+  "dsh": ">=0.3.0-rc.1 <0.4.0-0"
 }
 ```
 
 - `engines` 必须始终是**对象**，`engines.dsh` 必须是**字符串**，否则该包被拒绝加载。
 - 保留 `node` 键，只新增 `dsh` 键；不要把 `engines` 改成字符串或数组。
 - `engines.dsh` 里写 `workspace:*` / `workspace:^` 一律判不兼容（只有 peer 才允许 workspace 协议）。
-- 区间下界 `0.2.0-rc.2` 是**闭区间**，因此 `>=0.2.0-rc.2` 会放行 `0.2.0-rc.2` 本身；
-  要拒绝 0.2.0 系列应改用 `>0.2.0-rc.2` 或 `>=0.2.1-rc.1`。当前取值覆盖整个 0.2.x 家族。
-- 改完用共享验证器核对（直接调用官方 `evaluatePluginCompatibility`，不是复刻逻辑）：
+- **下界 = 本次实际适配并验证过的 release tag**（当前 `dsh-v0.3.0-rc.1`）。每次适配新的 DSH
+  版本后**必须**同一次抬高下界：安装、bundle 载入、patch 行准入与插件市场都只读这一个字段，
+  npm / GitHub / tarball / `link:` / 手写 patch 行没有例外；保留旧下界等于让旧版 DSH 继续
+  安装新版插件。
+- **上界用下一个主版本的 `-0` 哨兵**：`<0.4.0` 会**放行** `0.4.0-alpha.1`（预发布排序低于
+  0.4.0），`<0.4.0-0` 才能把整条 0.4.0 预发布线排除，同时保留 `0.3.x` 的预发布。
+- 下界是**闭区间起点**：`>=0.3.0-rc.1` 含 `0.3.0-rc.1` 本身，**不能**拿它做负向样本；
+  负向样本用 `0.3.0-alpha.1`（低一档）或 `0.4.0-alpha.1`（验上界）。
+- 改完用共享验证器核对（直接调用官方 `evaluatePluginCompatibility`，不是复刻逻辑），
+  **正向与负向都要跑**：
 
 ```powershell
-# 在 DSH checkout 目录下
-npx tsx <workspace>/temp/check-engines-dsh.mjs deepseek-harness-zh_pro
-npx tsx <workspace>/temp/check-engines-dsh.mjs deepseek-harness-zh_pro --runtime 0.1.8-rc.2   # 应判不兼容
+# 在插件工作区根目录（Node >= 23.6 可直接 node；Node 22 用 checkout 的 npx tsx）
+$env:DSH_CHECKOUT = '<deepseek-harness 检出根目录>'
+node scripts/check-engines-dsh.mjs deepseek-harness-zh_pro                          # 正向：必须退出 0
+node scripts/check-engines-dsh.mjs --runtime 0.3.0-alpha.1 deepseek-harness-zh_pro   # 负向：必须退出 1
 ```
 
 `./package.json` 导出用于 client-modules 扫描；缺失时插件可能被静默跳过并返回 404。
