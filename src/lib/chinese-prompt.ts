@@ -450,9 +450,19 @@ export function installChinesePrompt(ctx: HostContext, config: Record<string, un
       // 已出现在本步消息或会话可见表面中时不重复插入。
       if (decision.messages.some(function (message) { return isOwnMessage(message) && samePrompt(message, desired) })) return decision
       const surface = agent?.session?.surface
-      if (Array.isArray(surface?.nodes) && Array.isArray(agent.session.events)) {
+      // 历史事件来源：DSH 0.3.0 起 Session 不再暴露 events 数组（旧版才有），
+      // 当前版改经 snapshotEvents() 读取，log（TS private，运行时为实例字段）作最后回退。
+      // 数组下标即 seq，与 surface.nodes 里的 seq 一一对应。
+      const session = agent?.session
+      let history: readonly any[] | undefined
+      if (session !== null && session !== undefined) {
+        if (Array.isArray(session.events)) history = session.events
+        else if (typeof session.snapshotEvents === 'function') history = session.snapshotEvents()
+        else if (Array.isArray(session.log)) history = session.log
+      }
+      if (Array.isArray(surface?.nodes) && Array.isArray(history)) {
         if (surface.nodes.some(function (seq) {
-          const event = agent.session.events[seq]
+          const event = history[seq]
           return event?.type === 'user/message' && isOwnMessage(event.data) && samePrompt(event.data, desired)
         })) return decision
       }

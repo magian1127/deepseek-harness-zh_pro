@@ -466,6 +466,25 @@ DSH 每个版本都会继续把更多 zh 词典和硬编码文案就地本地化
   能把注入段放到 system prompt 绝对最前；官方排序对 order 无下界假设，归一化只做钳制，
   因此放开下界不需要改落点算法。
 
+- **surface 历史去重必须适配「Session 不再暴露 events」（issue #18，0.11.7）**：
+  DSH 0.3.0（`dsh-v0.3.0-alpha.1` 起）的 `Session`（`packages/core/session-store/src/index.ts`）
+  只有 TS private 的 `log`、`snapshotEvents()`、`eventAt(seq)` 等，没有 `events` 成员，类型包
+  `@deepseek-ai/dsh-session` 的 `Session` 接口也没有。0.11.6 及更早用
+  `Array.isArray(agent.session.events)` 守卫，恒为 false → `user` 目标的 surface 去重从不
+  执行：`decision.messages` 只含本步新 claim 的消息，看不到历史注入，于是每个
+  `agent/pre-step`（同回合工具调用后的续步、之后每个用户回合）都再插一条 notice。
+  现在按 `session.events`（旧）→ `session.snapshotEvents()`（当前）→ `session.log`（回退）
+  取历史；`snapshotEvents()` 默认返回从 seq 0 起的完整冻结数组（`data-array.ts` 的
+  `events.slice(fromSeq, toSeqExclusive)`），数组下标即 seq，与 `surface.nodes` 的 seq
+  一一对应，故 `history[seq]` 成立。同源的 `model-locale.ts` `sessionStarted()`（`regimeOf`
+  老会话判定）也读 `session.events`，同样改为三级来源；三个来源都取不到时沿用旧行为
+  （按未开始 → zh 处理，避免改动只 mock 了 `append` 的既有测试契约）。
+  回归在 `verify-cli.mjs`：新增 rc.4 Session 形状（无 `events`、有 `snapshotEvents()`/`log`）
+  的三步 mock——首步注入 1 条，工具续步与下一个用户回合都不重复，压缩移出 surface 后
+  重新注入，旧 `events` 形状与 `log` 回退保持有效；并直接断言 `regimeOf` 对 rc.4 形状
+  新/老会话的 zh/en 判定与老会话不重新中文化。**此前回归全用 `events: []` 形状的 mock，
+  所以一直没暴露这条回归——写 Session mock 时必须按当前 DSH 版本真实的 Session 形状。**
+
 ## DOM 文本层
 
 词典无法覆盖主机下发名称和组件字面量，因此 `lib/client.js` 对有限清单执行 DOM 增强。

@@ -535,6 +535,73 @@ try {
   }, async function () { return { kind: 'enter', messages: [claimed, currentOwn] } })
   check(currentDecision.messages.length, 2, '当前 kind 形态的自身消息被识别、不重复插入')
 
+  // ---- issue #18：DSH 0.3.0 起 Session 不再暴露 events 数组 ----
+  // 运行版 Session 只有 snapshotEvents()/eventAt() 与私有的 log；surface.nodes 的 seq
+  // 指向已落盘的注入消息，必须仍能去重，否则每个 pre-step（含工具续步与后续用户回合）
+  // 都会再插一条 notice。下面按当前 Session 形状模拟：首步注入 1 条；同回合工具续步与
+  // 下一个用户回合都不再注入；并验证 log 回退与旧版 events 形状仍有效。
+  {
+    const issue18Log: any[] = []
+    const issue18Nodes: number[] = []
+    const appendIssue18 = function (type: string, data: any) {
+      const event = { type, seq: issue18Log.length, data }
+      issue18Log.push(event)
+      if (type === 'user/message') issue18Nodes.push(event.seq)
+      return event
+    }
+    const rc4Session = {
+      id: 'main-zh-rc4',
+      log: issue18Log,
+      get surface() { return { get nodes() { return issue18Nodes } } },
+      snapshotEvents: function () { return issue18Log.slice() },
+      eventAt: function (seq: number) { return issue18Log[seq] },
+    }
+    const rc4Agent = { session: rc4Session, inbox: { prepend: function () {} } }
+    const rc4Signal = { throwIfAborted: function () {} }
+    const rc4User1 = { role: 'user', id: 'rc4-u1', content: [{ type: 'text', text: '问题' }] }
+    const rc4ToolClaim = { role: 'user', id: 'rc4-tool', content: [{ type: 'text', text: '工具结果' }] }
+    const rc4User2 = { role: 'user', id: 'rc4-u2', content: [{ type: 'text', text: '继续' }] }
+    const rc4Step1 = await dispatchPreStep({
+      agent: rc4Agent, messages: [rc4User1], step: 1, turn: 1, signal: rc4Signal,
+    }, async function () { return { kind: 'enter', messages: [rc4User1] } })
+    for (const message of rc4Step1.messages) appendIssue18('user/message', message)
+    check(rc4Step1.messages.length - 1, 1, 'issue #18：无 events 的当前 Session 形状首步注入 1 条')
+    const rc4Step2 = await dispatchPreStep({
+      agent: rc4Agent, messages: [rc4ToolClaim], step: 2, turn: 1, signal: rc4Signal,
+    }, async function () { return { kind: 'enter', messages: [rc4ToolClaim] } })
+    check(rc4Step2.messages.length - 1, 0, 'issue #18：工具调用后的续步凭 snapshotEvents() 去重，不重复注入')
+    const rc4Step3 = await dispatchPreStep({
+      agent: rc4Agent, messages: [rc4User2], step: 1, turn: 2, signal: rc4Signal,
+    }, async function () { return { kind: 'enter', messages: [rc4User2] } })
+    check(rc4Step3.messages.length - 1, 0, 'issue #18：下一个用户回合凭 snapshotEvents() 去重，不重复注入')
+    const rc4Notices = function () {
+      return issue18Log.filter(function (event: any) {
+        return event.type === 'user/message' && event.data?.source?.kind === 'plugin:deepseek-harness-zh_pro'
+          && event.data?.source?.form === 'notice'
+      })
+    }
+    check(rc4Notices().length, 1, 'issue #18：当前 Session 形状整个会话只落盘 1 条注入')
+    // 没有 snapshotEvents() 时回退私有 log（运行时为普通实例字段）
+    const logOnlyStep = await dispatchPreStep({
+      agent: { session: { id: 'main-zh-log-only', surface: { get nodes() { return issue18Nodes } }, log: issue18Log }, inbox: {} },
+      messages: [rc4User2], step: 1, turn: 3, signal: rc4Signal,
+    }, async function () { return { kind: 'enter', messages: [rc4User2] } })
+    check(logOnlyStep.messages.length - 1, 0, 'issue #18：无 snapshotEvents() 时回退 log 仍能 surface 去重')
+    // 旧版形状（events 数组）的 surface 历史去重保持有效
+    const legacyEventsStep = await dispatchPreStep({
+      agent: { session: { id: 'main-zh-legacy-events', surface: { nodes: issue18Nodes }, events: issue18Log.slice() }, inbox: {} },
+      messages: [rc4User2], step: 1, turn: 4, signal: rc4Signal,
+    }, async function () { return { kind: 'enter', messages: [rc4User2] } })
+    check(legacyEventsStep.messages.length - 1, 0, 'issue #18：旧版 events 数组形状的 surface 历史去重保持有效')
+    // 已移出可见 surface 的注入消息（压缩/替换后）仍会重新注入：surface.nodes 不再含其 seq
+    issue18Nodes.length = 0
+    const compressedStep = await dispatchPreStep({
+      agent: rc4Agent, messages: [rc4User2], step: 1, turn: 5, signal: rc4Signal,
+    }, async function () { return { kind: 'enter', messages: [rc4User2] } })
+    check(compressedStep.messages.length - 1, 1, 'issue #18：注入消息移出可见 surface 后再注入 1 条（保留原语义）')
+    check(rc4Notices().length, 1, 'issue #18：上述各步都未向历史追加重复 notice')
+  }
+
   // ---- 撤回语义（0.11.4）：注册真段 → 去重 → 关闭即退役 ----
   {
     Object.assign(configState, { zhPrompt: true, zhPromptTarget: 'system', zhPromptText: '中文优先' })
@@ -1147,6 +1214,19 @@ try {
       }
       const newAgent = { session: { id: 'locale-new', events: [] } }
       const oldAgent = { session: { id: 'locale-old', events: [{ type: 'assistant/message' }] } }
+      // issue #18 同源：DSH 0.3.0 起 Session 不再暴露 events 数组，会话历史改读
+      // snapshotEvents()（log 作最后回退）。否则已有 assistant/message 的老会话会被
+      // sessionStarted() 误判为新会话（zh regime）而重新中文化。
+      const newRc4Agent = { session: { id: 'locale-new-rc4', snapshotEvents: function () { return [] } } }
+      const oldRc4Agent = { session: { id: 'locale-old-rc4', snapshotEvents: function () { return [{ type: 'assistant/message' }] } } }
+      const oldLogAgent = { session: { id: 'locale-old-log', log: [{ type: 'assistant/message' }] } }
+      const unknownHistoryAgent = { session: { id: 'locale-unknown-history' } }
+      // 说明：无任何历史读取接口的 session（例如只 mock 了 append 的简化测试桩）沿用
+      // 旧行为——按未开始（zh）处理，避免改变既有的 append 接缝测试契约。
+      check(localeMod.regimeOf(newRc4Agent), 'zh', 'issue #18：无 events 的新会话（snapshotEvents 为空）判为 zh regime')
+      check(localeMod.regimeOf(oldRc4Agent), 'en', 'issue #18：无 events 的老会话（snapshotEvents 含 assistant/message）判为 en regime')
+      check(localeMod.regimeOf(oldLogAgent), 'en', 'issue #18：仅 log 回退的老会话判为 en regime')
+      check(localeMod.regimeOf(unknownHistoryAgent), 'zh', 'issue #18：历史事件来源都取不到时沿用原行为（视为未开始）')
       // 开关全关：新会话也零改动
       let localeAssembly = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
       check(localeAssembly.sections[0].text, standardPersonaPrefix, '开关全关时 persona 保持英文')
@@ -1438,6 +1518,14 @@ try {
       // harness:source / app:web-surface 的 keep 不再把英文句点带进中文
       check(localeAssembly.sections[2].text.includes('位于 D:\\Projects\\dsh。'), true, 'harness:source 句点不再重复（路径 + 中文句号）')
       check(localeAssembly.sections[3].text.includes('位于 http://127.0.0.1:3080 的'), true, 'app:web-surface URL 后不再有英文句点')
+      // issue #18 同源：当前 DSH Session 形状（无 events、有 snapshotEvents()）下老会话
+      // 仍判 en（不重新中文化），新会话判 zh。
+      localeAssembly = await localeSystemPrompt.assemble({ agent: oldRc4Agent, scope: oldRc4Agent })
+      check(localeAssembly.sections[0].text, standardPersonaPrefix, 'issue #18：无 events 的老会话 persona 不重新注入')
+      check(localeAssembly.tools[0].description, 'Execute a PowerShell command', 'issue #18：无 events 的老会话工具说明不重新注入')
+      localeAssembly = await localeSystemPrompt.assemble({ agent: newRc4Agent, scope: newRc4Agent })
+      check(localeAssembly.sections[0].text.includes('编码代理'), true, 'issue #18：无 events 的新会话 persona 仍换成中文')
+      check(localeAssembly.tools[0].description.includes('PowerShell'), true, 'issue #18：无 events 的新会话工具说明仍换成中文')
       // ---- 0.2.1 新形态：路径/URL 搬进 runtime context，段落无动态值 ----
       {
         const savedFor021 = stubSectionsFactory

@@ -233,10 +233,28 @@ time-context 三行均为中文。
 | Models 出现内部提供方行 | 目录用于 settings allowlist；中文界面的 DOM 隐藏效果可能未加载，刷新 bundle |
 | 修改后 UI 不刷新 | 检查 store 是否在 scope 通知时返回新的绑定对象引用 |
 | `system` 不注入 | 检查 `systemPrompt` 服务与 `section()` 注册（0.11.4 起注入走注册真段，不再包装 assemble）；`complete: true` persona 会丢弃本段，改用 `user` 目标 |
-| `user` 重复或缺失 | 检查 source/form、会话 surface 去重和 `agent/pre-step` 决策；DSH 0.1.7 起自身消息的 `source.kind` 是 `plugin:deepseek-harness-zh_pro`，去重同时兼容旧 `kind:'plugin'` 形态 |
+| `user` 重复或缺失 | 检查 source/form、会话 surface 去重和 `agent/pre-step` 决策；DSH 0.1.7 起自身消息的 `source.kind` 是 `plugin:deepseek-harness-zh_pro`，去重同时兼容旧 `kind:'plugin'` 形态。DSH 0.3.0 起 Session 不再暴露 `events`，历史去重按 `snapshotEvents()` → `log` 读取（0.11.7 修复 issue #18）；每步重复见下一节 |
 | 临时热装时报重复注册 | 确认 `dsh-zh-hot` 没有注册 settings 或 pre-step 监听 |
 
 真实模型请求仍是主机提示词变更的最终验收；语法检查不能覆盖全部运行时服务形状。
+
+## 开启首用户提示词注入后每一步都多一条相同 notice（issue #18）
+
+**症状**：`zhPrompt: true` 且 `zhPromptTarget: user`（设置页「注入到：首用户提示词」）时，
+同一会话的每个 `agent/pre-step`——包括同一回合内每次工具调用后的续步与之后的每个用户
+回合——都会再插入一条文本完全相同的 `user/message`（`role=user`、
+`source.kind: plugin:deepseek-harness-zh_pro`、`form: notice`）。
+
+**原因**：0.11.6 及更早在 `chinese-prompt.ts` 的 `agent/pre-step` 监听器里用
+`Array.isArray(agent.session.events)` 读取历史事件做 surface 去重；DSH 0.3.0
+（`dsh-v0.3.0-alpha.1` 起）的 `Session` 已不再暴露 `events`（只有私有 `log`、
+`snapshotEvents()`、`eventAt(seq)`），守卫恒为 false → 去重分支从不执行，而
+`decision.messages` 仅含本步新 claim 的消息、看不到历史注入 → 每步重复。同源的
+`model-locale.ts` `sessionStarted()`（`regimeOf` 的老会话判定）也因读不到
+`assistant/message` 而把恢复的老会话误判为新会话（zh regime）。
+
+**处理**：升级到 0.11.7+。修复按旧版 `session.events` → 当前 `session.snapshotEvents()` →
+`log` 回退读取历史；已经落盘的重复 notice 不会自动删除（介意的话开新会话或压缩该会话）。
 
 ## 开启提示词注入后「每一轮都失败」（producer-owned source kind）
 

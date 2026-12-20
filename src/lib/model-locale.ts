@@ -1091,11 +1091,22 @@ const SECTION_ZH: Record<string, SectionRule> = {
 // 不影响已锁定的会话（老会话永不重新注入）。
 const regimes = new Map<string, 'zh' | 'en'>()
 
-/** 会话是否已产生过模型输出（老会话判定依据）。 */
+/** 会话是否已产生过模型输出（老会话判定依据）。
+ * 历史事件来源：DSH 0.3.0 起 Session 不再暴露 events 数组（旧版才有），当前版读
+ * snapshotEvents()，log（TS private，运行时为实例字段）作最后回退。三个来源都取不到时
+ * 沿用原行为：视为未开始（zh）。 */
 function sessionStarted(agent: unknown): boolean {
   try {
-    const events = (agent as { session?: { events?: unknown[] } } | undefined)?.session?.events
-    return Array.isArray(events) && events.some(function (event) {
+    const session = (agent as {
+      session?: { events?: unknown[]; snapshotEvents?: () => unknown[]; log?: unknown[] }
+    } | undefined)?.session
+    if (session === null || session === undefined) return false
+    let events: unknown[] | undefined
+    if (Array.isArray(session.events)) events = session.events
+    else if (typeof session.snapshotEvents === 'function') events = session.snapshotEvents()
+    else if (Array.isArray(session.log)) events = session.log
+    if (!Array.isArray(events)) return false
+    return events.some(function (event) {
       return (event as { type?: string } | undefined)?.type === 'assistant/message'
     })
   } catch {
