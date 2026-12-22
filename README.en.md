@@ -27,7 +27,7 @@ the per-keystroke stutter), or **Revert** to drop the drafts.
 
 | Feature | Default | Description |
 | --- | --- | --- |
-| Chinese completion | On | Chinese UI only: fixes confirmed leftover English and normalizes terminology, count, and duration formats |
+| Chinese completion | On | Chinese UI only: fixes confirmed leftover English and normalizes terminology, count, and duration formats (e.g. 15.2K → 1.52万, 1M → 100万) |
 | Agent-role prompt localization | Off | Swaps the built-in roles' system prompts for Chinese; locked on a new session's first request, never retrofitted |
 | Tool-description localization | Off | Localizes official tool descriptions; tool names, parameters, and third-party tools stay unchanged; new sessions only |
 | Injected-context localization | Off | Turns DSH-injected official context into Chinese, consistent in the GUI and the model request; new sessions only. Covers the runtime-context snapshot (header and body), time readings, workspace-instruction frames, the skill catalog frame, and approval/plan-mode notices |

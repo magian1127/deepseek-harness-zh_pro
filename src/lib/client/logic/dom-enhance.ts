@@ -36,6 +36,20 @@ function installChineseEnhance(ctx) {
         const maximum = params.maximum === undefined || params.maximum === null ? '' : String(params.maximum)
         return label + '（' + retry + '/' + maximum + '） · ' + formatZhSeconds(params.seconds)
       }
+      // 上游共享数字模板（common 的 number.thousand / number.million）：输入框
+      // 下方的上下文用量弹层（~385K / 1M → ~38.5万 / 100万、~15.2K → ~1.52万）
+      // 与回合用量 pill 都经 t('number.thousand'|'number.million', { value })
+      // 取数。直接返回换算后的中文读数；仅当上游模板仍是标准的 {value}K /
+      // {value}M 时接管，避免截胡其它命名空间对同名键的自定义模板。
+      if (key === 'number.thousand' || key === 'number.million') {
+        const template = originalTranslate.call(this, ns, key)
+        const compactUnit = key === 'number.thousand' ? 'K' : 'M'
+        if (template === '{value}' + compactUnit
+          && params !== undefined && params !== null && typeof params === 'object') {
+          const zhNumber = formatCompactNumberParamToZh(key, params.value)
+          if (zhNumber !== null) return zhNumber
+        }
+      }
       // 参数转换（时长/数量单位）先于模板解析，模板命中顺序与旧版一致：
       // ZH 整句 → ZH_PARTIAL 术语 → ZH['*'] 通用词 → 上游原值。
       let nextParams = params

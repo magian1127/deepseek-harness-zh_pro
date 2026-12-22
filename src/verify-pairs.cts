@@ -426,7 +426,14 @@ const pluginExports = captured.factory(function (name) {
 })
 
 // ---------- mock locale / ctx ----------
-const COMMON = { submit: '提交', submitting: '正在提交…', retry: '重试' }
+const COMMON = {
+  submit: '提交',
+  submitting: '正在提交…',
+  retry: '重试',
+  // 上游 common 共享紧凑数字模板（DSH 0.3.x：ContextMeter / token-format 使用）。
+  'number.thousand': '{value}K',
+  'number.million': '{value}M',
+}
 let active = 'zh'
 let localeRegisterDisposed = 0
 let settingsRender = null
@@ -1617,6 +1624,19 @@ check(locale.translate('chat', 'message.turnUsage.count', { count: '482,447' }),
 check(locale.translate('chat', 'message.turnUsage.consumed', { total: '240万 词元' }), '用量 240万 词元', 'translate message.turnUsage.consumed')
 check(locale.translate('chat', 'stats.dialog.usageTitle'), '词元用量', 'translate stats.dialog.usageTitle')
 check(locale.translate('chat', 'stats.dialog.ttft'), '首词元平均（TTFT）', 'translate stats.dialog.ttft')
+// 上游共享紧凑数字模板：上下文用量弹层与回合用量 pill 都经这两个键取数，
+// 中文界面按万/亿读数显示（15.2K → 1.52万、385K → 38.5万、1M → 100万）。
+check(locale.translate('conversation', 'number.thousand', { value: '15.2' }), '1.52万', 'translate number.thousand 15.2（上下文弹层工具定义）')
+check(locale.translate('conversation', 'number.thousand', { value: '385' }), '38.5万', 'translate number.thousand 385（上下文弹层已用）')
+check(locale.translate('conversation', 'number.thousand', { value: '254' }), '25.4万', 'translate number.thousand 254（上下文弹层对话消息）')
+check(locale.translate('conversation', 'number.thousand', { value: '3.2' }), '0.32万', 'translate number.thousand 3.2（上下文弹层系统提示词）')
+check(locale.translate('conversation', 'number.million', { value: '1' }), '100万', 'translate number.million 1（上下文弹层容量）')
+check(locale.translate('conversation', 'number.million', { value: '1.2' }), '120万', 'translate number.million 1.2')
+check(locale.translate('conversation', 'number.million', { value: '123.4' }), '1.234亿', 'translate number.million 123.4（按现有规则满 1 亿用亿）')
+check(locale.translate('chat', 'number.thousand', { value: '15.8' }), '1.58万', 'translate chat number.thousand（回合用量 pill 经 formatTokens）')
+check(locale.translate('chat', 'message.turnUsage.count', { count: locale.translate('chat', 'number.thousand', { value: '15.8' }) }), '1.58万 词元', 'translate 回合用量 count 经 formatTokens 后不重复换算')
+check(locale.translate('conversation', 'number.thousand', { value: 'abc' }), 'abcK', 'translate number.thousand 非数字 value 交回上游模板')
+check(locale.translate('conversation', 'number.thousand'), '{value}K', 'translate number.thousand 无参数仍是上游模板')
 // 通配表 ZH['*'] 的边界（2026-09-23 修复）：键名命中通配表、但上游 zh 已是中文时，
 // 必须尊重上游整句——否则 `empty` 这类通用键名会把整句压成一个词。
 check(locale.translate('settings.plugins', 'empty'), '本部署没有开放任何插件视图。', '通配表 不覆盖上游已本地化的 empty')
@@ -1674,6 +1694,8 @@ check(enThinkBody.__dshZhControl.textContent, 'Expand 20 more lines (25 left)', 
 injectedThinkRoots = []
 // 2) 中文补全：英文界面仍 passthrough（词典与标签改写都不生效）。
 check(locale.translate('chat', 'stats.llm'), 'stats.llm', '英文界面 中文补全 passthrough（键已随上游移除）')
+check(locale.translate('conversation', 'number.thousand', { value: '15.2' }), '15.2K', '英文界面 number.thousand passthrough')
+check(locale.translate('conversation', 'number.million', { value: '1' }), '1M', '英文界面 number.million passthrough')
 check(fakeBody.firstChild.data, permissionDescEn, '英文界面 中文补全 标签不改写')
 
 // ---- 会话删除按钮开关（设置 store 默认值与读写） ----

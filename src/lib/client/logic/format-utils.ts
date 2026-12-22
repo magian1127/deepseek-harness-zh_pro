@@ -117,6 +117,20 @@ function formatCompactNumberToZh(raw) {
   return trimNumber(value / 10000) + '万'
 }
 
+/**
+ * 上游共享紧凑数字模板（common 词典的 number.thousand / number.million，
+ * 值为 `{value}K` / `{value}M`）：把 value 参数按数值换算成中文万/亿读数。
+ * 15.2K -> 1.52万、385K -> 38.5万、1M -> 100万、123.4M -> 1.234亿。
+ * 只认纯数字 value；非数字或不认识的键返回 null，交回上游模板。
+ */
+function formatCompactNumberParamToZh(key, raw) {
+  const unit = key === 'number.thousand' ? 'K' : key === 'number.million' ? 'M' : null
+  if (unit === null || raw === undefined || raw === null) return null
+  const compact = String(raw) + unit
+  const converted = formatCompactNumberToZh(compact)
+  return converted === compact ? null : converted
+}
+
 /** 把带千分位逗号的精确整数转成中文四位分级、空格分隔（64,272,077 -> 6427 2077、
  * 482,447 -> 48 2447、2,400,000 -> 240 0000、123,456,789 -> 1 2345 6789）。
  * 按用户要求用空格代替逗号按万级分组，不换算万/亿单位、保持精确；
