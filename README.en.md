@@ -5,7 +5,7 @@
 **语言 / Language:** [中文](README.md) · [English](README.en.md)
 
 <p align="center">
-    <img alt="Version 0.11.7" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.11.7-5965d8">
+  <img alt="Version 0.11.8" src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.11.8-5965d8">
   <img alt="Interface Chinese" src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-%E4%B8%AD%E6%96%87-4aa3ff">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-3b7a57">
 </p>
@@ -91,7 +91,7 @@ for full interaction, data, and safety boundaries (Chinese).
 
 ## Requirements
 
-- DeepSeek Harness `>=0.3.0-rc.1 <0.4.0-0` (declared as `engines.dsh`; DSH evaluates it on
+- DeepSeek Harness `>=0.4.0-alpha.1 <0.5.0-0` (declared as `engines.dsh`; DSH evaluates it on
   install, on profile startup and on patch-row admission, so older runtimes refuse to
   install or load this package)
 - Every adaptation to a newer DSH raises that lower bound, so an older DSH can never install

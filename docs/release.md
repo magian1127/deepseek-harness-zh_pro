@@ -21,7 +21,7 @@ git check-ignore bin/dsh-zh.mjs lib/index.js scripts/build-client.mjs
 
 1. 更新 `package.json` 的版本。
 2. **每次适配新的 DSH 版本后，把 `package.json` 的 `engines.dsh` 下界抬到本次适配依据的
-   release tag**（例如 `>=0.3.0-rc.1 <0.4.0-0`），并同步 `README.md` / `README.en.md`
+   release tag**（例如 `>=0.4.0-alpha.1 <0.5.0-0`），并同步 `README.md` / `README.en.md`
    的环境要求与 `docs/behavior.md` 的区间说明。不抬门禁 = 适配未完成：npm / GitHub /
    tarball / `link:` / 手写 patch 行都只按这一字段判断，旧版 DSH 会继续安装新版插件。
 3. 同步 `README.md` 与 `README.en.md` 版本徽章。
@@ -48,7 +48,7 @@ npm pack --dry-run --json
 ```powershell
 $env:DSH_CHECKOUT = '<deepseek-harness 检出根目录>'
 node scripts/check-engines-dsh.mjs deepseek-harness-zh_pro                          # 正向：退出 0
-node scripts/check-engines-dsh.mjs --runtime 0.3.0-alpha.1 deepseek-harness-zh_pro   # 负向：退出 1
+node scripts/check-engines-dsh.mjs --runtime 0.3.0-rc.1 deepseek-harness-zh_pro   # 负向：退出 1
 ```
 
 `npm test` 可替代三条 verify 命令。检查 pack 清单至少包含：

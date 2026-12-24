@@ -5,12 +5,12 @@
 
 ## 适用范围
 
-- 支持 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0-0`（`package.json` 的 `engines.dsh` 声明；DSH 在安装、profile 启动的 bundle 载入与 patch 行准入三处按它判定，低于 0.3.0-rc.1 的版本会拒绝安装或加载本包）。每次适配新的 DSH 版本，插件都会同步抬高该下界——这是"旧版 DSH 不得安装新版插件"的唯一门禁。完整浏览器增强运行在 `web`；一次性无头任务使用 `headless` profile，需单独安装本 bundle。
+- 支持 DeepSeek Harness `>=0.4.0-alpha.1 <0.5.0-0`（`package.json` 的 `engines.dsh` 声明；DSH 在安装、profile 启动的 bundle 载入与 patch 行准入三处按它判定，低于 0.4.0-alpha.1 的版本会拒绝安装或加载本包）。每次适配新的 DSH 版本，插件都会同步抬高该下界——这是"旧版 DSH 不得安装新版插件"的唯一门禁。完整浏览器增强运行在 `web`；一次性无头任务使用 `headless` profile，需单独安装本 bundle。
 - profile 共用 `${DSH_HOME:-~/.dsh}/settings.yaml`，所以无头模式遵循 Web 已保存的 `dsh-zh` Host 设置；它没有 Client，浏览器增强不进入无头模式。
 - 无头模式没有额外日志约束；本插件处理自己的提示注入、DSH 官方工具/上下文，以及
   「网络搜索」的后端接管与 agent 作用域工具壳（headless profile 需单独安装本 bundle，
   详见「网络搜索」章）。
-- 词典基线为 DSH 0.3.0-rc.1：本次适配只核对加载契约与既有条目，未逐条重扫 0.2.3～0.3.0 新增的官方文案；没有对应条目的界面按英文原样回退，后续版本按需补齐。
+- 词典基线为 DSH 0.4.0-alpha.1：已按该版本复扫客户端 zh 词典（删除 5 个已失效的覆盖键）与模型侧提示词/工具说明（删除 7 个已移除工具的译文与 3 条工具指引段，新增 `behavior:progress-updates` 段、Team 策略与 PTC SDK 模板的中文化）。CUA 指导段在 0.4.0 被整段重写（Windows 分「系统输入可用 / 被禁用」两变体），已按真实渲染文本完整重译并用整段 SHA-256 守卫：上游任何改动即落空回退英文，不会用旧静态中文遮住新规则。其余没有对应条目的界面/段落仍按英文原样回退；每次升级按工作区根仓库的 `docs/zh-prompt-coverage.md` 用真实会话快照审计初始提示词与工具说明。
 - Node.js 要求：`^22.19.0 || >=24.0.0`。
 - 中文补全只在 Web 中文界面生效；其余 Web 界面增强在中文和英文界面都生效，只受各自开关控制，文案随界面语言切换。
 - 提示词注入只受自身开关控制，与界面语言无关，默认关闭。
@@ -257,8 +257,9 @@ exit_plan_mode 批准」）。第三方插件注册的工具当时不纳入中�
   「You help the user customize DeepSeek Harness itself.」；0.11.5 收录两句版本，
   旧的单句匹配键保留（老会话与旧宿主仍能译）。
 - **新增系统段落**：`timeline:planning`（timeline bundle 的规划指导段）、
-  `computer-use:dsh-cua`（CUA 工具指引段；文本与平台相关，收录 **Windows 版**并以
-  首句守卫，其它平台保持原文）、`mcp:codegraph`（codegraph MCP 服务器说明，逐段
+  `computer-use:dsh-cua`（CUA 工具指引段；0.2.3 时收录 **Windows 版**并以
+  首句守卫，其它平台保持原文；0.4.0 已改按整段哈希守卫的两份 Windows 变体，
+  见 `development.md` 的 0.4.0 记录）、`mcp:codegraph`（codegraph MCP 服务器说明，逐段
   替换，**保留**服务器尾部动态追加的版本提示）。
 - **新增工具说明**：`timeline_tree` / `timeline_tasks` / `timeline_pull` /
   `timeline_read` / `timeline_reply`、`cordis_inspect`（0.2.3 取代
@@ -266,7 +267,7 @@ exit_plan_mode 批准」）。第三方插件注册的工具当时不纳入中�
   （取代 create_worktree / working_directory）、`cua_run_code`；以及默认 profile
   里出现的第三方 `codex_image_generate` / `codex_sketch` /
   `codex_subscription_preferences` 与 `mcp__codegraph__codegraph_explore`。
-- **守卫不变**：所有条目仍要求原文含精确特征片段；上游改版即回退英文，不会半中半英。
+- **当时的守卫**：所有条目要求原文含精确特征片段；上游改版即回退英文，不会半中半英。
   实测（2026-11-28，0.2.3-alpha.3）：某个标准会话的首条 system/message 里 30 个段落
   只剩 codegraph 版本提示是英文（动态信息，刻意保留），67 个工具说明全部为中文。
 

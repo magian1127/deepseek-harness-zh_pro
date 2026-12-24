@@ -239,11 +239,24 @@ interface DeleteDeps {
   }
   workspaceRegistry?: {
     list(): Array<{
-      path: string
+      /** DSH 0.4.0 之前的工作区目录；0.4.0 起目录归默认环境所有（`Workspace.path` 已移除）。 */
+      path?: string
+      /** DSH 0.4.0 起：工作区默认环境的 id，目录经 `environments.mainDirectory` 读取。 */
+      defaultEnvironmentId?: string
       sessionIds: readonly string[]
       detachSession(id: string): Promise<void>
       attachSession(id: string): Promise<void>
     }>
+    /** DSH 0.4.0 起：按默认环境 id 读取主目录。 */
+    environments?: {
+      mainDirectory?(environmentId: string): string
+    }
+    /** DSH 0.4.0 起：按目录（经 realpath 规范化）找默认环境主目录匹配的工作区。 */
+    resolveByPath?(path: string): Promise<{
+      sessionIds: readonly string[]
+      detachSession(id: string): Promise<void>
+      attachSession(id: string): Promise<void>
+    } | undefined>
     archivedSessionIds?: readonly string[]
     archiveSession?(id: string): Promise<void>
     /**
@@ -673,8 +686,18 @@ export async function restoreSession(
   let reattachFailed = registry === undefined
   if (registry !== undefined) {
     try {
-      const workspaces = registry.list()
-      const workspace = workspaces.find(candidate => candidate.path === entry.cwd)
+      // DSH 0.4.0 起 Workspace 不再有 path：目录在默认环境里，优先走 registry 的
+      // resolveByPath（内部 realpath 规范化，和新建会话归组同一口径）；没有该
+      // 入口的旧版/旧夹具再退回 environments.mainDirectory 或旧的 path 字段。
+      const workspace = typeof registry.resolveByPath === 'function'
+        ? await registry.resolveByPath(entry.cwd)
+        : registry.list().find((candidate) => {
+          const directory = typeof candidate.defaultEnvironmentId === 'string'
+            && typeof registry.environments?.mainDirectory === 'function'
+            ? registry.environments.mainDirectory(candidate.defaultEnvironmentId)
+            : candidate.path
+          return directory === entry.cwd
+        })
       if (workspace === undefined) {
         reattachFailed = true
       } else if (!workspace.sessionIds.includes(entry.sessionId)) {

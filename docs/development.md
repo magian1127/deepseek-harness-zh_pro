@@ -47,7 +47,7 @@ npm test
 - `dsh.bundle.patch → ./cordis.patch.yml`；
 - `dsh.client` 的 web 平台、立即加载和依赖包名。
 
-### `engines` 门禁（DSH 0.2.1 起；当前基线 0.3.0-rc.1）
+### `engines` 门禁（DSH 0.2.1 起；当前基线 0.4.0-alpha.1）
 
 DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatibility.ts`）
 先看清单有没有 `engines.dsh`：**有则它单独决定结果，`peerDependencies` 完全被忽略**；
@@ -59,21 +59,21 @@ DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatib
 ```jsonc
 "engines": {
   "node": "^22.19.0 || >=24.0.0",
-  "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+  "dsh": ">=0.4.0-alpha.1 <0.5.0-0"
 }
 ```
 
 - `engines` 必须始终是**对象**，`engines.dsh` 必须是**字符串**，否则该包被拒绝加载。
 - 保留 `node` 键，只新增 `dsh` 键；不要把 `engines` 改成字符串或数组。
 - `engines.dsh` 里写 `workspace:*` / `workspace:^` 一律判不兼容（只有 peer 才允许 workspace 协议）。
-- **下界 = 本次实际适配并验证过的 release tag**（当前 `dsh-v0.3.0-rc.1`）。每次适配新的 DSH
+- **下界 = 本次实际适配并验证过的 release tag**（当前 `dsh-v0.4.0-alpha.1`）。每次适配新的 DSH
   版本后**必须**同一次抬高下界：安装、bundle 载入、patch 行准入与插件市场都只读这一个字段，
   npm / GitHub / tarball / `link:` / 手写 patch 行没有例外；保留旧下界等于让旧版 DSH 继续
   安装新版插件。
-- **上界用下一个主版本的 `-0` 哨兵**：`<0.4.0` 会**放行** `0.4.0-alpha.1`（预发布排序低于
-  0.4.0），`<0.4.0-0` 才能把整条 0.4.0 预发布线排除，同时保留 `0.3.x` 的预发布。
-- 下界是**闭区间起点**：`>=0.3.0-rc.1` 含 `0.3.0-rc.1` 本身，**不能**拿它做负向样本；
-  负向样本用 `0.3.0-alpha.1`（低一档）或 `0.4.0-alpha.1`（验上界）。
+- **上界用下一个主版本的 `-0` 哨兵**：`<0.5.0` 会**放行** `0.5.0-alpha.1`（预发布排序低于
+  0.5.0），`<0.5.0-0` 才能把整条 0.5.0 预发布线排除，同时保留 `0.4.x` 的预发布。
+- 下界是**闭区间起点**：`>=0.4.0-alpha.1` 含 `0.4.0-alpha.1` 本身，**不能**拿它做负向样本；
+  负向样本用 `0.3.0-rc.1`（低一档）或 `0.5.0-alpha.1`（验上界）。
 - 改完用共享验证器核对（直接调用官方 `evaluatePluginCompatibility`，不是复刻逻辑），
   **正向与负向都要跑**：
 
@@ -81,7 +81,7 @@ DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatib
 # 在插件工作区根目录（Node >= 23.6 可直接 node；Node 22 用 checkout 的 npx tsx）
 $env:DSH_CHECKOUT = '<deepseek-harness 检出根目录>'
 node scripts/check-engines-dsh.mjs deepseek-harness-zh_pro                          # 正向：必须退出 0
-node scripts/check-engines-dsh.mjs --runtime 0.3.0-alpha.1 deepseek-harness-zh_pro   # 负向：必须退出 1
+node scripts/check-engines-dsh.mjs --runtime 0.3.0-rc.1 deepseek-harness-zh_pro   # 负向：必须退出 1
 ```
 
 `./package.json` 导出用于 client-modules 扫描；缺失时插件可能被静默跳过并返回 404。
@@ -484,6 +484,16 @@ DSH 每个版本都会继续把更多 zh 词典和硬编码文案就地本地化
   重新注入，旧 `events` 形状与 `log` 回退保持有效；并直接断言 `regimeOf` 对 rc.4 形状
   新/老会话的 zh/en 判定与老会话不重新中文化。**此前回归全用 `events: []` 形状的 mock，
   所以一直没暴露这条回归——写 Session mock 时必须按当前 DSH 版本真实的 Session 形状。**
+
+#### DSH 0.4.0-alpha.1 复扫与迁移（2026-12-24）
+
+- **删除失效覆盖**：上游 zh 词典已无 `settings.models.keyPlaceholderNative`、`modelMaxTokens` 与整个 `settings.pluginInventory` 命名空间（3 键）→ `zh-dict.ts` 与 `verify-pairs` 期望同步删除。
+- **工具/段落下线**：workflow、ralph、cordis_inspect_list/query、spawn_teammate、create_worktree、working_directory 已不在 0.4.0 工具目录 → 删除其 `TOOL_DESC_ZH`/`TOOL_MATCH` 条目与 `tool:ralph`/`tool:workflow`/`tool:structured_output` 三条 `SECTION_ZH` 规则；`im_reply` 的匹配特征随上游改成 `... quoting a message ...`。
+- **新增/改写**：standard 预设新增 `behavior:progress-updates` → 补 `SECTION_ZH` 规则；`TEAM_POLICY` 改用标准 subagent 工具 → 双语同步；PTC `tools:sdk` 0.4.0 改为 TypeScript-only 新模板（首段两种 programFormat + 合并后的 Inside the program + 逐工具小标题）→ 重写 `SDK_SECTION_REPLACEMENTS`。
+- **CUA 两变体重译与哈希守卫**：`computer-use:dsh-cua` 的 Windows 0.4.0 渲染文本分「系统输入可用 / 被禁用」两变体（干扰等级首句、审批段、鼠标键盘签名、SendInput 说明、等待间隔不同）。`prompt-zh-extra.ts` 提供 `CUA_SECTION_ZH_040_ENABLED` / `CUA_SECTION_ZH_040_DISABLED` 与含整段英文 SHA-256 的 `CUA_SECTION_ZH_040_VARIANTS`；`model-locale.ts` 的 `SectionRule` 新增 `{ variants }` 形态，按 CRLF→LF 归一后的全文哈希选译文，上游改一字即落空保留英文，不会遮住新规则。真实英文夹具在 `src/test-fixtures/cua-windows-040-{enabled,disabled}.txt`；`verify-cli` 验证两变体译文、禁用变体不出现 `useSystemInput`、改一字后保留英文。
+- **Workspace v3**：`session-delete.ts` 的恢复归组原读 `Workspace.path`（已移除）→ 改为 `resolveByPath` → `environments.mainDirectory` → 旧 `path` 回退，并在 `verify-cli` 加 0.4.0 形状回归。
+- **真实会话覆盖审计**：`session-7549cfe4-7977-426c-879c-41897c62aa90` 的初始提示词 29 段中 28 段含中文，唯一整段英文是 CUA（18,281 字符）；59 个工具顶层 description 全部含中文。补齐后用修复后的模拟快照复跑根级 `scripts/audit-zh-prompt-coverage.mjs` → 29/29 段、59/59 工具、退出 0。升级硬性步骤与抓法见工作区 `docs/zh-prompt-coverage.md`（根仓库文档；本仓库只记实现与验证结果）。
+- **验证**：`npm run typecheck`、`npm test` 四组全绿（verify-pairs 552、verify-archive 293、verify-cli 849、verify-hotmount 20）；门禁正负向见根 `docs/upgrade-dsh-040.md`。运行态 GUI 与新会话提示词复验未验（需用户重启后补跑）。
 
 ## DOM 文本层
 
@@ -907,7 +917,8 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
     守护：`verify-cli.mjs` 的 model-locale stub 会派发 `system-prompt/assemble` 链，
     段落断言因此走真实接缝。
 - **0.11.5 补全（DSH 0.2.3）**：长文本放 `prompt-zh-extra.ts`——两句 persona、
-  `timeline:planning`、`computer-use:dsh-cua`（Windows 版，首句守卫；其它平台保持原文）、
+  `timeline:planning`、`computer-use:dsh-cua`（Windows 版；当时用首句守卫，其它平台保持原文，
+  2026-12-24 起 0.4.0 文本改为整段哈希守卫的两份 Windows 变体，见上）、
   `mcp:codegraph`（逐段替换，保留服务器尾部动态版本提示），以及 `timeline_*` 五件套、
   `cordis_inspect`、`enter_worktree`/`exit_worktree`、`cua_run_code` 与默认 profile
   中出现的 `codex_*` / `mcp__codegraph__codegraph_explore` 工具说明。第三方条目与官方

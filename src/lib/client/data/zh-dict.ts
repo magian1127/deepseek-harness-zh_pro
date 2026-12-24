@@ -114,7 +114,6 @@ const ZH_PARTIAL = {
     credentialMissing: ['api'],
     keyInput: ['api'],
     keyPlaceholder: ['api'],
-    keyPlaceholderNative: ['api'],
     keyBlank: ['api'],
     keyBlankNew: ['api'],
     keyIllegalCharacters: ['api'],
@@ -122,13 +121,10 @@ const ZH_PARTIAL = {
     modelId: ['modelId'],
     modelNamePlaceholder: ['modelId'],
     maxTokens: ['token'],
-    // modelMaxTokens 已删除（2026-09-23，0.1.7 复验）：部署版只剩
-    // modelMaxTokensInvalid，`modelMaxTokens` 本身已不存在，补丁空转。
     modelsEmpty: ['modelId'],
     modelIdRequired: ['modelId'],
     modelIdDuplicate: ['modelId'],
     modelDuplicate: ['modelId'],
-    modelMaxTokens: ['token'],
     fetchNeedsBaseUrl: ['api'],
     customRoute: ['providerId'],
     customRouteTaken: ['modelId'],
@@ -144,13 +140,10 @@ const ZH_PARTIAL = {
   // 十条补丁**已实测失效**（这些键名在整个部署树里 0 处出现），全部删除。
   // 插件页卡片标题与字段标签现为 Config 元数据（数据层），不在词典里，
   // 由 DOM/数据层处理（见 dom-labels.ts 与 dom-enhance.js）。
-  'settings.pluginInventory': {
-    // 上游 0.1.2-rc.1 插件清单面板：预设切换与按会话提供说明仍夹带 Agent。
-    switcherLabel: ['agentLabel'],
-    presetProvidedDetail: ['agentLabel'],
-    // 0.1.7 复验新增：分组副标题「由 Agent 预设按会话组成」同样夹带 Agent。
-    presetSubtitle: ['agentLabel'],
-  },
+  // 0.4.0 对齐（2026-12-24）：settings.pluginInventory 命名空间随插件页
+  // 双栏导航重写而消失（switcherLabel/presetProvidedDetail/presetSubtitle
+  // 全树 0 处）；settings.models 的 keyPlaceholderNative 改名为
+  // keyPlaceholderFallback、modelMaxTokens 已无该键，三处旧覆盖一并删除。
   'settings.agentPreset': {
     // 上游 0.1.2-alpha.2 起 agentPreset 词典内置大量中文，但描述仍夹带
     // 英文术语（Agent/Shell/Skills/bash/preset 等），按术语替换。

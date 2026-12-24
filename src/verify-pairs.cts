@@ -66,7 +66,6 @@ const UPSTREAM = {
     credentialMissing: 'API 密钥缺失',
     keyInput: 'API 密钥',
     keyPlaceholder: '输入 API 密钥',
-    keyPlaceholderNative: '输入 API 密钥，或留空使用环境认证',
     keyBlank: '请输入 API 密钥；留空则保持已存储的密钥。',
     keyBlankNew: '请输入 API 密钥；若该提供商以其他方式鉴权，可以留空。',
     keyIllegalCharacters: '该 API 密钥格式错误，请检查。',
@@ -156,12 +155,7 @@ const UPSTREAM = {
     // 0.1.5 上游新增的菜单项文案仍夹带英文 Session。
     'menu.download': '下载 Session 日志',
   },
-  // 0.1.7 复验新增的两个命名空间（上游 zh 值夹带 Agent / Shell）。
-  'settings.pluginInventory': {
-    presetSubtitle: '由 Agent 预设按会话组成',
-    // 用于验证通配表边界：上游整句不得被 ZH['*'].empty 压成「空」。
-    empty: '暂无插件。',
-  },
+  // 0.4.0：settings.pluginInventory 命名空间已随插件页重写而消失。
   sidebarTerminal: {
     shell: '选择 Shell',
     shellLoading: '正在读取 Shell…',
@@ -238,7 +232,6 @@ const EXPECT = {
     credentialMissing: '接口密钥缺失',
     keyInput: '接口密钥',
     keyPlaceholder: '输入接口密钥',
-    keyPlaceholderNative: '输入接口密钥，或留空使用环境认证',
     keyBlank: '请输入接口密钥；留空则保持已存储的密钥。',
     keyBlankNew: '请输入接口密钥；若该提供商以其他方式鉴权，可以留空。',
     keyIllegalCharacters: '该接口密钥格式错误，请检查。',
@@ -322,10 +315,7 @@ const EXPECT = {
     'dialog.errorTitle': '会话导出失败',
     'dialog.commandFailed': '无法启动会话导出。',
   },
-  // 0.1.7 新增命名空间期望：Agent → 代理、Shell → 终端。
-  'settings.pluginInventory': {
-    presetSubtitle: '由代理预设按会话组成',
-  },
+  // 0.4.0：settings.pluginInventory 命名空间已随插件页重写而消失。
   sidebarTerminal: {
     shell: '选择终端',
     shellLoading: '正在读取终端…',
@@ -1640,7 +1630,6 @@ check(locale.translate('conversation', 'number.thousand'), '{value}K', 'translat
 // 通配表 ZH['*'] 的边界（2026-09-23 修复）：键名命中通配表、但上游 zh 已是中文时，
 // 必须尊重上游整句——否则 `empty` 这类通用键名会把整句压成一个词。
 check(locale.translate('settings.plugins', 'empty'), '本部署没有开放任何插件视图。', '通配表 不覆盖上游已本地化的 empty')
-check(locale.translate('settings.pluginInventory', 'empty'), '暂无插件。', '通配表 不覆盖上游已本地化的 empty（插件清单）')
 check(locale.translate('settings.models', 'deleteDescriptionWithCredential', { provider: 'openai' }), '删除 openai 会移除其配置和存储的接口密钥。', 'translate deleteDescriptionWithCredential')
 // trajectory partial：残留英文术语修正。
 check(locale.translate('trajectory', 'unit.tokens', { value: '123' }), '123 词元', 'translate trajectory unit.tokens')
