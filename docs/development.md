@@ -1534,7 +1534,7 @@ profile patch 只编辑带 `# dsh-zh:begin/end` 的受管块，同时兼容旧�
 （`sourceCandidates(target)` / `defaultSourceProfile(target)`，请求参数 `source` 可覆盖）。
 主机半边提供差异计算 `planPluginSync()`、执行编排 `runPluginSync()` 与路由 `handlePluginSyncRoute()`；
 路由挂在 `session-delete.ts` 的 `/dsh-zh/api` 分发器上（GET 与 POST 两处各一行），
-沿用同一套回环 + 同源信任围栏。
+沿用同一套 `owner` 准入 + 同源/CSRF + `application/json` 信任围栏（Host 白名单与认证由宿主承担）。
 
 **关键决策：不自己 spawn pnpm，而是复用官方 `pluginManager` Service。**
 三个硬理由（改实现前必读）：
@@ -1620,4 +1620,4 @@ build metadata 忽略）。`link:`/`file:`/`portal:`/`workspace:`/git/https 等�
 
 - 已确认高危：host 服务监控快照携带完整进程 cmdline（凭据入快照，修复中）；client 服务监控卸载后轮询复活（修复中）；restore/unarchive 假成功（attach 失败只 warn、返回值忽略）；`locate().path` 父目录即会话独占目录的假设在上游 persistence backend 变化时会删错目录。已修复项：直写归档集合绕过 registry 串行器（上游 2026-09-12 公开 `unarchiveSession` 后优先走官方 API；storageDomain 回退改全量 state 展开——只写单字段冲掉 workspace 域必填校验、重启后 dsh 无法启动，issue #8，详见根 `docs/audit-2026-09.md` D4）。
 - 升级脆弱性最重：React Fiber 私有字段、CSS-module 类名（`sessionRow`/`title`/`slot`）、aria 文案锚点、PROMPT_PROVIDER_NAME 精确文案匹配、`hot-mount` 的 `manifest.dsh.profile.bundles`/`parseSimplePatch` 私有形状。升版后按根文档「抗升级通用模式」逐项加探测与回退。
-- 正面范例（保持）：`session-delete.ts` 的 `isTrustedApiRequest` 三重围栏、`session-menu.ts` 三级 ID 回退。
+- 正面范例（保持）：`session-delete.ts` 的 `owner` + `isTrustedApiRequest` + `application/json` 纵深围栏、`session-menu.ts` 三级 ID 回退。

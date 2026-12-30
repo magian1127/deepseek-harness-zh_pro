@@ -26,7 +26,7 @@
 
 「删除会话（回收站）」「服务监控」「搜索凭据」与运行态诊断共用自定义 HTTP 通道
 `/dsh-zh/api`：前者浏览器
-POST 请求会话删除（路由由主机注册到 DSH `webServer`，仅接受回环主机 + 同源请求）；
+POST 请求会话删除（路由以 `auth: 'required'` 注册到 DSH `webServer`，由宿主执行 Host 白名单与认证，插件层再校验 `owner` Peer、同源 `Origin`/`Sec-Fetch-Site` 与 POST `application/json`）；
 后者浏览器 POST `/dsh-zh/api/service-monitor` 轮询快照并探活自定义监控项、
 POST `/dsh-zh/api/service-monitor/resolve` 按需解析监听进程归属、
 POST `/dsh-zh/api/service-monitor/open` 定位监听进程目录；

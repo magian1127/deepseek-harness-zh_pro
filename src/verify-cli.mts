@@ -3516,6 +3516,138 @@ try {
     const r6 = makeRes()
     check(handleSearchToggleRoute(getReq, r6 as never, '/dsh-zh/api/search-toggle', null, new URL('http://x/dsh-zh/api/search-toggle')), false, '智能搜索 卸载后路由让回分发器')
   }
+  // ---- /dsh-zh/api 信任围栏、owner Peer 与 Content-Type 回归（PR #19 加固） ----
+  {
+    const sessionDeleteMod = await import(`./lib/session-delete.js?verify=api-fence-${Date.now()}`)
+    const { isTrustedApiRequest, installSessionDeleteRoute } = sessionDeleteMod
+    // 1. 回环与非回环同源请求（含局域网 IP、IPv6、HTTPS 反代默认端口归一化、无 Origin 同源 GET）
+    check(isTrustedApiRequest({ headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080', 'sec-fetch-site': 'same-origin' } }), true, 'API 围栏 放行回环同源请求')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080' } }), true, 'API 围栏 放行局域网明文 HTTP 无 Origin GET')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080', origin: 'http://192.168.1.10:3080' } }), true, 'API 围栏 放行局域网明文 HTTP 同源 POST')
+    check(isTrustedApiRequest({ headers: { host: '[::1]:3080', origin: 'http://[::1]:3080', 'sec-fetch-site': 'same-origin' } }), true, 'API 围栏 放行 IPv6 回环同源请求')
+    check(isTrustedApiRequest({ headers: { host: 'dsh.example', origin: 'https://dsh.example', 'sec-fetch-site': 'same-origin' } }), true, 'API 围栏 放行 HTTPS 反向代理同源请求')
+    check(isTrustedApiRequest({ headers: { host: 'dsh.example:443', origin: 'https://dsh.example', 'sec-fetch-site': 'same-origin' } }), true, 'API 围栏 按 Origin scheme 归一化默认端口 443')
+    check(isTrustedApiRequest({ headers: { host: 'dsh.example:80', origin: 'http://dsh.example', 'sec-fetch-site': 'none' } }), true, 'API 围栏 按 Origin scheme 归一化默认端口 80 且放行 sec-fetch-site: none')
+    // 2. 跨站 / 同站跨端口 / 跨源 / 畸形头全部拒绝
+    check(isTrustedApiRequest({ headers: {} }), false, 'API 围栏 拒绝缺失 Host')
+    check(isTrustedApiRequest({ headers: { host: '127.0.0.1:3080/evil' } }), false, 'API 围栏 拒绝带路径的畸形 Host')
+    check(isTrustedApiRequest({ headers: { host: 'user@127.0.0.1:3080' } }), false, 'API 围栏 拒绝带 userinfo 的畸形 Host')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080', 'sec-fetch-site': 'cross-site' } }), false, 'API 围栏 拒绝 sec-fetch-site: cross-site')
+    check(isTrustedApiRequest({ headers: { host: '127.0.0.1:3080', 'sec-fetch-site': 'same-site' } }), false, 'API 围栏 拒绝 sec-fetch-site: same-site')
+    check(isTrustedApiRequest({ headers: { host: '127.0.0.1:3080', 'sec-fetch-site': ['same-origin', 'cross-site'] } }), false, 'API 围栏 拒绝数组型 sec-fetch-site')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080', origin: 'http://evil.example' } }), false, 'API 围栏 明文 HTTP 缺失 Sec-Fetch-Site 时仍靠 Origin 拒绝跨站')
+    check(isTrustedApiRequest({ headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:8000' } }), false, 'API 围栏 拒绝同机不同端口 Origin')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080', origin: 'null' } }), false, 'API 围栏 拒绝 Origin: null')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080', origin: 'file:///etc/passwd' } }), false, 'API 围栏 拒绝非 http(s) Origin')
+    check(isTrustedApiRequest({ headers: { host: '192.168.1.10:3080', origin: ['http://192.168.1.10:3080'] } }), false, 'API 围栏 拒绝数组型 Origin')
+
+    // 3. 路由入口端到端校验：auth='required'、owner Peer、415 Content-Type、Cache-Control: no-store
+    let registeredRoute = null as any
+    const routeEffects = [] as Array<() => unknown>
+    const fakeCtx = {
+      get(name: string) {
+        if (name !== 'webServer') return undefined
+        return {
+          register(route: any) {
+            registeredRoute = route
+            return () => { registeredRoute = null }
+          },
+        }
+      },
+      effect(setup: () => unknown) {
+        const cleanup = setup()
+        if (typeof cleanup === 'function') routeEffects.push(cleanup as () => unknown)
+      },
+      on() { return () => undefined },
+    }
+    installSessionDeleteRoute(fakeCtx as never, () => ({}))
+    check(registeredRoute !== null, true, 'API 路由 已注册到 webServer')
+    check(registeredRoute.kind, 'prefix', 'API 路由 为 prefix 类型')
+    check(registeredRoute.path, '/dsh-zh/api', 'API 路由 前缀路径正确')
+    check(registeredRoute.auth, 'required', 'API 路由 显式声明 auth=required')
+
+    const invokeRoute = async (
+      method: string,
+      url: string,
+      headers: Record<string, string | string[] | undefined>,
+      body: string,
+      peer: any,
+    ) => {
+      const req = {
+        method,
+        url,
+        headers,
+        async *[Symbol.asyncIterator]() {
+          if (body !== '') yield Buffer.from(body, 'utf8')
+        },
+      }
+      const state = { status: 0, headers: {} as Record<string, string>, body: '' }
+      const res = {
+        statusCode: 0,
+        writeHead(status: number, hdrs?: Record<string, string>) {
+          state.status = status
+          res.statusCode = status
+          state.headers = hdrs ?? {}
+        },
+        end(chunk?: string | Uint8Array) {
+          state.body = typeof chunk === 'string' ? chunk : chunk ? Buffer.from(chunk).toString('utf8') : ''
+        },
+      }
+      await registeredRoute.handler(req, res, peer)
+      return state
+    }
+    const ownerPeer = { principal: { kind: 'owner' } }
+    const viewerPeer = { principal: { kind: 'share-viewer' } }
+    // 缺 Peer / 非 owner Peer → 403
+    const noPeerRes = await invokeRoute('GET', '/dsh-zh/api/diagnostics', { host: '192.168.1.10:3080' }, '', undefined)
+    check(noPeerRes.status, 403, 'API 路由 缺失 Peer 返回 403')
+    check(noPeerRes.headers['cache-control'], 'no-store', 'API 路由 响应带 Cache-Control: no-store')
+    const viewerRes = await invokeRoute('GET', '/dsh-zh/api/diagnostics', { host: '192.168.1.10:3080' }, '', viewerPeer)
+    check(viewerRes.status, 403, 'API 路由 非 owner Peer（share-viewer）返回 403')
+    check(JSON.parse(viewerRes.body).error.code, 'forbidden', 'API 路由 非 owner 返回 forbidden 错误码')
+    // 局域网 owner GET 放行
+    const lanGetRes = await invokeRoute('GET', '/dsh-zh/api/diagnostics', { host: '192.168.1.10:3080' }, '', ownerPeer)
+    check(lanGetRes.status, 200, 'API 路由 局域网 owner GET /diagnostics 返回 200')
+    // 局域网明文 HTTP 跨站 Origin → 403
+    const lanCrossOriginRes = await invokeRoute(
+      'POST',
+      '/dsh-zh/api/trash.list',
+      { host: '192.168.1.10:3080', origin: 'http://evil.example', 'content-type': 'application/json' },
+      '{}',
+      ownerPeer,
+    )
+    check(lanCrossOriginRes.status, 403, 'API 路由 局域网跨源 Origin POST 返回 403')
+    // POST 缺 Content-Type 或 text/plain → 415
+    const textPlainPostRes = await invokeRoute(
+      'POST',
+      '/dsh-zh/api/trash.list',
+      { host: '192.168.1.10:3080', origin: 'http://192.168.1.10:3080', 'content-type': 'text/plain' },
+      '{}',
+      ownerPeer,
+    )
+    check(textPlainPostRes.status, 415, 'API 路由 POST text/plain 返回 415')
+    check(JSON.parse(textPlainPostRes.body).error.code, 'unsupported-media-type', 'API 路由 415 返回 unsupported-media-type')
+    const missingCtPostRes = await invokeRoute(
+      'POST',
+      '/dsh-zh/api/trash.list',
+      { host: '192.168.1.10:3080', origin: 'http://192.168.1.10:3080' },
+      '{}',
+      ownerPeer,
+    )
+    check(missingCtPostRes.status, 415, 'API 路由 POST 缺失 Content-Type 返回 415')
+    // POST application/json; charset=utf-8 在局域网同源下放行
+    const lanPostRes = await invokeRoute(
+      'POST',
+      '/dsh-zh/api/trash.list',
+      { host: '192.168.1.10:3080', origin: 'http://192.168.1.10:3080', 'content-type': 'application/json; charset=utf-8' },
+      '{}',
+      ownerPeer,
+    )
+    check(lanPostRes.status, 200, 'API 路由 局域网同源 POST application/json; charset=utf-8 返回 200')
+    check(JSON.parse(lanPostRes.body).ok, true, 'API 路由 局域网同源 POST trash.list 返回 ok=true')
+    for (const cleanup of routeEffects) cleanup()
+    check(registeredRoute, null, 'API 路由 卸载清理生效')
+  }
   console.log(`OK: CLI/主机全部 ${checks} 项校验通过`)
 } finally {
   if (originalHome === undefined) delete process.env.DSH_HOME

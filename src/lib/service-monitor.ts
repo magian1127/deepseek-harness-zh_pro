@@ -47,7 +47,7 @@
 //   2. 扫描失败（命令缺失/超时）只告警一次并保留上次快照，不闪断面板；
 //      并发拉取共享同一次进行中的扫描（in-flight 去重），不重复 spawn。
 //   3. 快照经既有 /dsh-zh/api 路由提供给网页，信任围栏与会话删除路由共用
-//      （回环主机 + 同源）。
+//      （owner 准入 + 同源/CSRF 纵深防御，Host 白名单与认证由宿主承担）。
 //   4. 不注册模型工具、不落盘、不上传数据；无定时器、无 Fiber 副作用。
 
 import { execFile } from 'node:child_process'
@@ -841,7 +841,7 @@ export async function openServiceOwnerDirectory(platform: NodeJS.Platform, rawAd
  * 用普通权限尝试终止监听进程：读取该端点**已缓存**的归属（悬停查询过
  * 才有），含 PID 时执行平台软终止命令（taskkill / kill，均无强制/提权
  * 参数）。PID 永远来自主机进程枚举，不接受请求传入；与归属解析一样只
- * 对可信的同源回环请求开放。http.sys 内核端点（pid 4）拒绝终止。
+ * 对通过认证的所有者同源请求开放。http.sys 内核端点（pid 4）拒绝终止。
  */
 export async function killServiceOwner(platform: NodeJS.Platform, rawAddress: unknown, rawPort: unknown): Promise<{ name: string; pid: number | null } | null> {
   const address = typeof rawAddress === 'string' ? rawAddress.trim() : ''
