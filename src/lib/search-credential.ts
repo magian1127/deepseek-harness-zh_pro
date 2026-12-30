@@ -1,6 +1,6 @@
 // /dsh-zh/api/search-credential —— 设置页「网络搜索」卡片的 API Key 读写
-// （GET 状态 / POST 保存 / POST 清除）。走 /dsh-zh/api 统一的 CSRF 信任围栏
-// （见 session-delete.ts 的 isTrustedApiRequest；鉴权由 webServer 完成）。
+// （GET 状态 / POST 保存 / POST 清除）。走 /dsh-zh/api 统一的 owner 准入 +
+// 同源/CSRF 信任围栏（见 session-delete.ts 的 isTrustedApiRequest；源白名单与认证由宿主承担）。
 //
 // 三条安全约束：
 // 1. provider → 凭据 ref 的映射在**服务端白名单**里，客户端只能给 provider 名，

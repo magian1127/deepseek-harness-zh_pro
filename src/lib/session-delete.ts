@@ -187,25 +187,62 @@ async function pruneDeletedSessionIds(deps: DeleteDeps): Promise<void> {
   }
 }
 
-// ---------- 信任围栏（CSRF 纵深防御；鉴权不在本层） ----------
+// ---------- 信任围栏（CSRF 纵深防御；Host 白名单与认证由宿主承担） ----------
 //
-// 本函数只回答「这个请求是不是浏览器从别的站点发起的」，不回答「调用方
-// 是否可信」——后者已由 webServer 在派发前完成：`register()` 注册的路由
-// 统一过 `authorize()`，未认证 401、Peer 缺失 503、策略拒绝 403，插件拿到
-// 的每个请求都已经带 Peer 准入（见 packages/host/webserver 的 authorize）。
+// DSH 的 webServer.register() 默认 auth='required'，派发前经同步
+// webserver/authorize 校验：HostConnectionService（packages/client/connection）
+// 先按「回环 / 监听绑定 IP / trustedHosts」校验 Host 与 Origin/Sec-Fetch-Site，
+// 再经认证提供方验证凭据并注入 PeerScope（未认证 401、无监听 503、源拒绝 403）。
 //
-// 因此这里**不能**按 Host 是否为回环来拒绝：`dsh --host <局域网地址>` 时
-// GUI 的 Origin 天然不是 127/8，一旦强制回环，本插件全部 /dsh-zh/api 路由
-// 对该部署形态恒返回 403（批量删除、回收站、服务监控、诊断全线不可用）。
-// 历史实现正是如此，属回归缺陷，故移除回环判定。
+// 因此插件层不能把 Host 硬编码限制在回环地址，否则 `dsh web --host <局域网 IP>`
+// 或 `--trusted-host` 反代部署下全部 /dsh-zh/api 路由恒返回 403。
 //
-// 保留的判定基于 Fetch Metadata：浏览器对跨站子资源请求标
-// `Sec-Fetch-Site: cross-site`，据此拒绝即可挡住 CSRF；非浏览器客户端
-// （curl/脚本）不带该头，交由上面的官方鉴权兜底。不再校验 Origin 与 Host
-// 是否相等——浏览器对同源 GET 根本不发 Origin（undefined 会落到与 POST
-// 不一致的分支），拿它当准入条件只会误伤同源读请求。
-function isTrustedApiRequest(req: { headers: Record<string, string | string[] | undefined> }): boolean {
-  return req.headers['sec-fetch-site'] !== 'cross-site'
+// 插件层仍保留三层纵深防御（不与非回环部署冲突）：
+// 1. 合法 Host 格式校验（拒绝缺失、带 userinfo/path 的畸形 Host）；
+// 2. Fetch Metadata 拒绝 cross-site 与 same-site（同机不同端口或跨子域）；
+// 3. 浏览器附带 Origin 时要求 http(s) 且与 Host 同 authority（按 Origin scheme
+//    归一化默认端口，兼容 HTTPS 反代转 HTTP 上游；同源 GET 或非浏览器客户端不带
+//    Origin 时放行，明文 HTTP 局域网无 Sec-Fetch-Site 时仍能靠 Origin 拦下跨站 POST）。
+// 路由入口另强制要求 owner Peer 与 POST application/json Content-Type。
+function isBareAuthorityUrl(url: URL): boolean {
+  return url.pathname === '/'
+    && url.search === ''
+    && url.hash === ''
+    && url.username === ''
+    && url.password === ''
+}
+
+export function isTrustedApiRequest(req: { headers: Record<string, string | string[] | undefined> }): boolean {
+  const host = req.headers['host']
+  if (typeof host !== 'string' || host === '') return false
+  try {
+    const hostUrl = new URL(`http://${host}`)
+    if (!isBareAuthorityUrl(hostUrl)) return false
+  } catch {
+    return false
+  }
+  const secFetchSite = req.headers['sec-fetch-site']
+  if (Array.isArray(secFetchSite)) return false
+  if (typeof secFetchSite === 'string') {
+    const normalized = secFetchSite.trim().toLowerCase()
+    if (normalized === 'cross-site' || normalized === 'same-site') return false
+  }
+  const origin = req.headers['origin']
+  if (origin === undefined) return true
+  if (Array.isArray(origin)) return false
+  let originUrl: URL
+  try {
+    originUrl = new URL(origin)
+  } catch {
+    return false
+  }
+  if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') return false
+  try {
+    const normalizedHost = new URL(`${originUrl.protocol}//${host}`)
+    return isBareAuthorityUrl(normalizedHost) && normalizedHost.host === originUrl.host
+  } catch {
+    return false
+  }
 }
 
 // ---------- 删除/恢复编排 ----------
@@ -781,7 +818,10 @@ async function readJsonBody(req: RouteRequest): Promise<unknown> {
 }
 
 function writeJson(res: RouteResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  })
   res.end(JSON.stringify(body))
 }
 
@@ -796,7 +836,16 @@ export function installSessionDeleteRoute(ctx: HostContext, deps: () => DeleteDe
     if (webServer === undefined || webServer === null || typeof webServer.register !== 'function') {
       return false
     }
-      const handler = async (req: RouteRequest, res: RouteResponse): Promise<void> => {
+      const handler = async (
+        req: RouteRequest,
+        res: RouteResponse,
+        peer?: { principal?: { kind?: string } },
+      ): Promise<void> => {
+        // 特权本地操作路由（删会话/终止进程/读写凭据/同步插件）仅允许 owner Peer。
+        if (peer?.principal?.kind !== 'owner') {
+          writeJson(res, 403, { ok: false, error: { code: 'forbidden', message: 'owner access required' } })
+          return
+        }
         if (!isTrustedApiRequest(req)) {
           writeJson(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
           return
@@ -816,6 +865,14 @@ export function installSessionDeleteRoute(ctx: HostContext, deps: () => DeleteDe
         }
         if (req.method !== 'POST') {
           writeJson(res, 405, { ok: false, error: { code: 'method-error', message: 'method not allowed' } })
+          return
+        }
+        const rawContentType = req.headers['content-type']
+        const mediaType = typeof rawContentType === 'string'
+          ? rawContentType.split(';', 1)[0]?.trim().toLowerCase()
+          : ''
+        if (mediaType !== 'application/json') {
+          writeJson(res, 415, { ok: false, error: { code: 'unsupported-media-type', message: 'content-type must be application/json' } })
           return
         }
         let payload: Record<string, unknown>
@@ -1002,6 +1059,7 @@ export function installSessionDeleteRoute(ctx: HostContext, deps: () => DeleteDe
     const disposer = webServer.register({
       kind: 'prefix',
       path: '/dsh-zh/api',
+      auth: 'required',
       handler,
     })
     ctx.effect(() => disposer, 'dsh-zh: /dsh-zh/api routes')

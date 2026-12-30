@@ -1048,8 +1048,9 @@ dsh 无法启动），此路径下进程重启前官方列表可能仍按旧缓�
   任何标记、不注入任何样式——没删过会话的界面与官方完全一致。从回收站恢复
   会话后集合同步移除该 id，标记与样式一并撤销、界面立即复原。
 
-实现方式：客户端三点菜单注入 + 主机 `/dsh-zh/api` 路由（CSRF 信任围栏：拒绝
-浏览器标记为跨站的请求；鉴权由 webServer 承担，不限制主机地址）。删除
+实现方式：客户端三点菜单注入 + 主机 `/dsh-zh/api` 路由（`auth: 'required'` +
+`owner` Peer 准入 + 同源/CSRF 信任围栏：拒绝 `cross-site`/`same-site` 与跨源 `Origin`，
+POST 要求 `application/json`；Host 白名单与认证由宿主 `connection`/`webServer` 承担，兼容 `--host` 局域网与 `--trusted-host` 反代部署）。删除
 成功后客户端刷新会话与工作区列表，行立即消失。被删除会话的清单保存在进程内存中
 （进程重启后清单清空，属预期；回收站内容仍由操作系统管理）。已删除集合在
 每次进程内首次查询时与官方归档集合对账自愈：归档 id 的日志无法读取
@@ -1134,7 +1135,7 @@ dsh 无法启动），此路径下进程重启前官方列表可能仍按旧缓�
 - 自定义监控项：设置页「服务监控」卡片里添加（添加行在列表上方：名字（可空）+ 地址，地址支持 `127.0.0.1:81` / `localhost:3000` / `[::1]:8080`，回车或点「添加」，新条目追加显示在卡片最下方，卡片高度随内容自适应）。**已添加的条目行内就是文本框**：名字和地址可随时修改，回车或失焦保存；地址无效时该行地址框标红并提示、不保存（保留原值与草稿）；删除按钮紧跟条目。每添加一项即常驻面板：在线绿点（悬停按需查询归属、点击定位进程目录；目标是本机监听时按最近扫描匹配，含通配监听 `0.0.0.0`/`[::]`，`localhost` 归一化，远程域名不归属）、离线灰点（不可点击），永不因基线规则隐藏；有名字只显示名字，无名字才显示地址。
 - 刷新间隔：`serviceMonitorIntervalSec`（默认 10 秒，范围 2–300）是**唯一的节奏设置**——网页把它随每次轮询带给主机，作为扫描缓存的允许年龄：距上次扫描超过它才重扫，否则直接返回缓存；修改即时生效（setTimeout 自循环）。自动发现条目的信息延迟 ≤ 一个刷新间隔；页面不可见时浏览器暂停轮询 = 完全零扫描。
 - 平台与环境需求（归属/定位为尽力而为）：端口扫描与探活在 Windows / macOS / Linux 都可用——Windows `netstat` 内置，macOS `netstat` 内置，Linux 需 iproute2 的 `ss`（缺失时回退 net-tools 的 `netstat`，两者都没有则面板无数据）。悬停进程归属：Windows 用系统自带 PowerShell（需 PowerShell 3+/Win8+，`Get-CimInstance`），macOS 用系统 `ps`，Linux 读 `/proc`（仅当目标进程与 DSH 运行用户一致、或对 `/proc/<pid>` 有读权限时能取到名称/路径，否则显示「未定位到监听进程」）；PID 4 内核端点的 http.sys 反查（`netsh`）为 Windows 独有。点击定位进程目录：Windows `explorer /select`、macOS Finder 均内置可用，Linux 需桌面环境的 `xdg-open`。自定义监控项仅接受本机回环地址（`localhost` / `127.0.0.0/8` / `[::1]`）：设置页添加或修改地址时，非回环地址会被标红拒绝；历史遗留的非回环条目不发起 TCP 连接、恒显示为离线（探活不对非环回目标发起连接，避免被用作内网/公网扫描器），且不影响其余条目与快照返回。
-- 数据流：浏览器按刷新间隔轮询 `POST /dsh-zh/api/service-monitor`（请求体携带自定义监控项与当前 `intervalSec`；主机对比扫描缓存年龄——超过间隔才重扫，否则返回缓存，再逐项探活自定义监控项：仅环回项发起 TCP connect，非环回项直接按离线返回，单项异常不拒绝整个请求；CSRF 信任围栏（拒绝浏览器标记为跨站的请求，鉴权由 webServer 承担），与「删除会话」路由同一策略）；页面不可见时暂停轮询，回到前台下一轮补上。GET 同路径为调试入口（`?intervalSec=` 可选，缺省要求最新）。悬停走 `POST /dsh-zh/api/service-monitor/resolve` 按需解析并缓存归属；点击走 `POST /dsh-zh/api/service-monitor/open`，主机读取已缓存归属后执行平台 reveal 命令；路径永远来自主机进程枚举，不接受请求传入。条目操作走 `POST /dsh-zh/api/service-monitor/rebaseline`（排除监控；`persist:true` 时为「永久监控」主机半步）与 `POST /dsh-zh/api/service-monitor/kill`（普通权限终止，PID 来自已缓存归属，同样不接受请求传入）。不注册模型工具、不上传数据；自定义监控项只存浏览器 localStorage，不落主机磁盘。
+- 数据流：浏览器按刷新间隔轮询 `POST /dsh-zh/api/service-monitor`（请求体携带自定义监控项与当前 `intervalSec`；主机对比扫描缓存年龄——超过间隔才重扫，否则返回缓存，再逐项探活自定义监控项：仅环回项发起 TCP connect，非环回项直接按离线返回，单项异常不拒绝整个请求；`owner` Peer + 同源/CSRF + `application/json` 信任围栏，Host 白名单与认证由宿主承担，与「删除会话」路由同一策略）；页面不可见时暂停轮询，回到前台下一轮补上。GET 同路径为调试入口（`?intervalSec=` 可选，缺省要求最新）。悬停走 `POST /dsh-zh/api/service-monitor/resolve` 按需解析并缓存归属；点击走 `POST /dsh-zh/api/service-monitor/open`，主机读取已缓存归属后执行平台 reveal 命令；路径永远来自主机进程枚举，不接受请求传入。条目操作走 `POST /dsh-zh/api/service-monitor/rebaseline`（排除监控；`persist:true` 时为「永久监控」主机半步）与 `POST /dsh-zh/api/service-monitor/kill`（普通权限终止，PID 来自已缓存归属，同样不接受请求传入）。不注册模型工具、不上传数据；自定义监控项只存浏览器 localStorage，不落主机磁盘。
 
 ## 插件同步
 
@@ -1158,7 +1159,7 @@ dsh 无法启动），此路径下进程重启前官方列表可能仍按旧缓�
 - **逐条结果**：每个条目显示自己的落点——已生效（`applied` / `overridden`）、需重启（`restart-required`，如启用了一个启动期生效的 bundle）、失败（带原因）。全部落地才提示「同步完成」，否则提示「部分未生效」。
   - 官方对预期拒绝只回错误码、不携带 `diagnostic`（`already-installed` 即此类），界面不能因此只显示「失败」而无原因。这类情况按已知错误码补一句中文原因（`already-installed` / `not-removable` / `stop-profile` / `bundle-in-use` / `incompatible-version` 等）；未知码保留通用失败文案并附错误码。
 - **构建脚本**：若某包的安装被构建脚本拦下（pnpm 返回 `pendingBuilds`），该条目旁会出现「允许构建脚本并重试」，由用户显式确认后仅对该包重试（对应官方 `approvedBuilds`）。
-- **路径**：`GET /dsh-zh/api/plugin-sync` 回差异计划；`POST /dsh-zh/api/plugin-sync` 执行同步（请求体可选 `source` 覆盖参考 profile、`only` 限定单个包名、`approvedBuilds` 允许构建脚本）。与 `/dsh-zh/api` 其余路由共用 CSRF 信任围栏（拒绝浏览器标记为跨站的请求；鉴权由 webServer 承担，不限制主机地址）。
+- **路径**：`GET /dsh-zh/api/plugin-sync` 回差异计划；`POST /dsh-zh/api/plugin-sync` 执行同步（请求体可选 `source` 覆盖参考 profile、`only` 限定单个包名、`approvedBuilds` 允许构建脚本）。与 `/dsh-zh/api` 其余路由共用 `owner` Peer + 同源/CSRF + `application/json` 信任围栏（Host 白名单与认证由宿主承担，不限制主机地址）。
 - **安全围栏**：参考 profile 名必须是 `profiles/` 下的单层安全目录名（拒绝 `/`、`\`、`.`、`..`、`node_modules`），且必须已存在；不允许把当前 profile 自身当参考；`pluginManager` 缺席时执行直接失败而非静默成功。
 - **不注册模型工具、不上传数据**：本功能只读写本机 profile 文件，不涉及凭据，也不写 localStorage 或 `settings.yaml`。
 
