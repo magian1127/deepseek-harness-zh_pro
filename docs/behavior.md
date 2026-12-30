@@ -184,8 +184,9 @@ confirm 文案自 0.1.2-alpha.2 起由上游本地化，本插件不再覆盖（
     策略；该文本来自 preset 配置，仅与 shipped 原文逐字一致才替换，复制后改写过
     的自定义 preset 不受影响；非计划模式下该 section 为空、原样保留不注入）、
     `tools:ptc-only`（PTC 模式的执行器收敛声明，非 PTC 会话为空段、不注入）与
-    `tools:sdk`（PTC 模式「Writing code for run_code」段落：TS/Python 两个渲染器的
-    固定说明模板分段替换为中文，生成的 SDK 代码声明保留英文，见「已知限制」）。
+    `tools:sdk`（PTC 模式「Writing code for run_code」段落：固定说明模板分段替换为
+    中文；逐工具块的 description 段落复用工具说明译文表，参数 JSDoc 注释走
+    `SDK_PARAM_DESC_ZH` 精确词典；TypeScript 类型签名保留英文，见「已知限制」）。
     工具名与参数名保持不变。**以 DSH 官方工具为主**：段落与工具描述都带官方
     特征片段守卫（`TOOL_MATCH` / `TOOL_FLAVOR_DESC_ZH` / `match`）；第三方插件在
     Agent 作用域注册的同名阴影——hashline 替换的 `tool:read`/`tool:edit`、智谱替换的
@@ -1211,9 +1212,12 @@ POST 要求 `application/json`；Host 白名单与认证由宿主 `connection`/`
 ## 已知限制
 
 硬编码英文只覆盖内置清单。未收录文本和第三方插件内容保持原样，以避免误改用户正文。
-PTC 模式的 `tools:sdk` 生成式 TypeScript/Python 工具目录（由上游 `dsh-tools` 渲染器生成，
-PTC 会话中模型的唯一工具声明）中的**固定说明模板**（标题、首段、程序内说明、
-bash 尾句、要点列表）已分段翻译为中文；**生成的代码声明块**（工具级 JSDoc/参数文档，
-随每个版本与每个工具变化）按设计保留英文，整段追译成本高且极易失配（`tools:ptc-only`
-的叙述性收敛声明仍翻译）。
+PTC 模式的 `tools:sdk` 生成式 TypeScript 工具目录（由上游 `dsh-tools` 渲染器生成，
+PTC 会话中模型的唯一工具声明）：**固定说明模板**（标题、首段、程序内说明、
+bash 尾句、要点列表）分段翻译为中文；逐工具块的 **description 段落**复用工具说明
+译文表（与发往模型的工具 schema 同一份译文与官方特征守卫）；声明里的**参数 JSDoc
+注释**由 `SDK_PARAM_DESC_ZH`（`src/lib/prompt-zh-sdk-params.ts`）按上游
+`collapseProse` 后的完整英文原文精确匹配翻译，上游改写任一字符即失配保持英文，
+由升级审计发现。TypeScript 类型签名、参数名与枚举值按设计保留英文（模型的工具绑定），
+未收录的工具块与文本保持原文。
 后续方向是补充确认过的硬编码文本，并允许用户配置部分术语叫法。

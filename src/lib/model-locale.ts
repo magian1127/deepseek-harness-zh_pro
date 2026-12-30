@@ -36,6 +36,7 @@ import {
   TIMELINE_PLANNING_MATCH, TIMELINE_PLANNING_WORKER_MATCH,
   TIMELINE_PLANNING_WORKER_ZH, TIMELINE_PLANNING_ZH, TOOL_DESC_ZH_EXTRA,
 } from './prompt-zh-extra.js'
+import { SDK_PARAM_DESC_ZH } from './prompt-zh-sdk-params.js'
 import { log, warn } from './util.js'
 import type { HostContext } from './types.js'
 
@@ -333,6 +334,7 @@ const TOOL_MATCH: Record<string, string> = {
   // 来源：第三方 codex-subscription bundle；同样按特征片段守卫。
   codex_image_generate: 'Generate or edit images when the user asks for image output',
   codex_sketch: 'Edit the sketch board in this session',
+  codex_quota: 'Read remaining Codex quota for this conversation',
   codex_subscription_preferences: 'Read the Codex subscription response preferences',
   // 来源：packages/computer-use/tool-cua。
   cua_run_code: 'Run a TypeScript program to observe and operate desktop applications',
@@ -680,8 +682,9 @@ const SYSTEM_SECTION_ZH: Record<string, { variants: ReadonlyArray<SystemSectionV
 // 段落一律带 match 官方特征片段：只有原文包含该片段才替换，防止第三方插件
 // 在 Agent 作用域注册的同名阴影段落（hashline 的 tool:read/tool:edit、智谱的
 // tool:web_search 等）被按名误盖回内置旧版——与 TOOL_MATCH 同一原则。
-// plan:policy 文本来自 preset 配置，维持 en 逐字守卫；tools:sdk 是分段替换：
-// 只翻固定说明文字，生成的 SDK 代码声明保留英文（那是模型的工具绑定）。
+// plan:policy 文本来自 preset 配置，维持 en 逐字守卫；tools:sdk 先分段替换固定
+// 说明，再逐工具块翻 description 段落与参数 JSDoc 注释（见 localizeSdkToolBlocks）；
+// 声明里的 TypeScript 类型签名保留英文（那是模型的工具绑定）。
 /** 分段替换的一段：字面 `en` 片段，或带捕获组的 `pattern`（译文里用 `$1`
  *  保留官方动态值，例如子代理并发上限、MCP 服务器名）。 */
 type SectionPart = { en: string; zh: string } | { pattern: RegExp; zh: string }
@@ -936,8 +939,9 @@ const SECTION_ZH: Record<string, SectionRule> = {
     zh: '`run_code` 是你唯一能直接调用的工具——点名其它任何工具的调用都会失败。SDK 在下方声明的所有工具都从程序内部调用。',
     match: 'is the only tool you can call directly',
   },
-  // PTC 模式「## Writing code for run_code」段落：固定说明文字分段替换为中文，
-  // 生成的 SDK 代码声明（约 30KB TS/Py 声明块，模型的唯一工具绑定）保留英文。
+  // PTC 模式「## Writing code for run_code」段落：固定说明文字分段替换为中文；
+  // 逐工具 description 段落与参数 JSDoc 注释由 localizeSdkToolBlocks 继续处理，
+  // 声明里的 TypeScript 类型签名保留英文（那是模型的工具绑定）。
   'tools:sdk': { replacements: SDK_SECTION_REPLACEMENTS },
   'plan:policy': { zh: PLAN_POLICY_ZH, en: PLAN_POLICY_EN },
   // ---- 0.1.7 复验补齐（2026-09-23）：以下 5 个段落**从未覆盖**。
@@ -1230,6 +1234,77 @@ function localizeSectionText(rule: SectionRule, text: string): string | undefine
   return text.includes(rule.match) ? rule.zh : undefined
 }
 
+/** 对单个工具 description 套用译文表（不修改入参）。
+ * 未收录或官方特征片段不匹配时返回 undefined（保持原文）。
+ * 被 localizeTools（发往模型的工具 schema）与 tools:sdk 逐工具块共用。 */
+function localizeToolDescription(name: string, description: string): string | undefined {
+  const replacementRule = TOOL_DESC_REPLACEMENTS[name]
+  if (replacementRule !== undefined) {
+    if (!description.includes(replacementRule.match)) return undefined
+    let merged = description
+    for (const part of replacementRule.replacements) merged = merged.split(part.en).join(part.zh)
+    return merged
+  }
+  const flavors = TOOL_FLAVOR_DESC_ZH[name]
+  if (flavors !== undefined) {
+    for (const flavor of flavors) {
+      if (description.includes(flavor.match)) return flavor.zh
+    }
+  }
+  const match = TOOL_MATCH[name]
+  if (match === undefined || !description.includes(match)) return undefined
+  return TOOL_DESC_ZH[name]
+}
+
+// tools:sdk 逐工具块标题（分段替换后为中文；英文原形一并识别以容忍替换表失配）。
+const SDK_TOOL_HEADING = /^(?:可用的 `run_code` 工具|Available `run_code` tool) `([^`\n]+)`：?$/gm
+
+/** SDK 声明块里由 JSON Schema 渲染的 JSDoc 参数说明：整条原文精确匹配词典；
+ * 译文里的注释结束标记按上游同一规则转义，避免提前结束注释。 */
+function localizeSdkJsDoc(codePart: string): string {
+  return codePart.replace(/\/\*\* ([\s\S]*?) \*\//g, function (whole, content: string) {
+    const zh = SDK_PARAM_DESC_ZH[content]
+    if (zh === undefined) return whole
+    return '/** ' + zh.replaceAll('*/', '*\\/') + ' */'
+  })
+}
+
+/** tools:sdk 单个工具块：description 段落复用工具 schema 的译文表，
+ * 参数 JSDoc 注释走 SDK_PARAM_DESC_ZH；未命中时保持英文。 */
+function localizeSdkToolBody(name: string, body: string): string {
+  const fence = body.indexOf('```ts')
+  const descPart = fence === -1 ? body : body.slice(0, fence)
+  const codePart = fence === -1 ? '' : body.slice(fence)
+  const parts = /^(\s*)([\s\S]*?)(\s*)$/.exec(descPart)
+  let nextDesc = descPart
+  if (parts !== null && parts[2] !== '') {
+    const localized = localizeToolDescription(name, parts[2])
+    if (localized !== undefined) nextDesc = parts[1] + localized + parts[3]
+  }
+  return nextDesc + localizeSdkJsDoc(codePart)
+}
+
+/** tools:sdk 逐工具块中文化：标题保持原样，块内 description 与声明 JSDoc 各自
+ * 按原文守卫替换。没有任何工具块时不改动文本（上游改版时安全落空）。 */
+function localizeSdkToolBlocks(text: string): string {
+  const matches: Array<{ name: string; headingStart: number; bodyStart: number }> = []
+  SDK_TOOL_HEADING.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = SDK_TOOL_HEADING.exec(text)) !== null) {
+    matches.push({ name: m[1], headingStart: m.index, bodyStart: m.index + m[0].length })
+  }
+  if (matches.length === 0) return text
+  let out = text.slice(0, matches[0].headingStart)
+  for (let i = 0; i < matches.length; i += 1) {
+    const block = matches[i]
+    const end = i + 1 < matches.length ? matches[i + 1].headingStart : text.length
+    const heading = text.slice(block.headingStart, block.bodyStart)
+    const body = text.slice(block.bodyStart, end)
+    out += heading + localizeSdkToolBody(block.name, body)
+  }
+  return out
+}
+
 function localizeSections(assembly: unknown): void {
   const sections = (assembly as { sections?: unknown[] } | undefined)?.sections
   if (!Array.isArray(sections)) return
@@ -1241,7 +1316,11 @@ function localizeSections(assembly: unknown): void {
     if (rule === undefined) continue
     if (typeof entry.text === 'string' && entry.text !== '') {
       const localized = localizeSectionText(rule, entry.text)
-      if (localized !== undefined) entry.text = localized
+      let nextText = localized !== undefined ? localized : entry.text
+      // tools:sdk 固定说明替换后，继续翻逐工具 description 与参数 JSDoc；
+      // 每个工具/注释仍按完整原文守卫命中才替换，失配保持英文。
+      if (entry.name === 'tools:sdk') nextText = localizeSdkToolBlocks(nextText)
+      entry.text = nextText
     }
     // 官方 section 还有 replacement / retirement 两个通知字段（例如 MCP 段的
     // `The earlier instructions supplied by MCP server "x" no longer apply.`）：
@@ -1303,36 +1382,9 @@ function localizeTools(assembly: unknown): void {
     if (tool === null || typeof tool !== 'object') continue
     const entry = tool as { name?: unknown; description?: unknown }
     if (typeof entry.name !== 'string') continue
-    const match = TOOL_MATCH[entry.name]
-    const replacementRule = TOOL_DESC_REPLACEMENTS[entry.name]
-    if (match === undefined && TOOL_FLAVOR_DESC_ZH[entry.name] === undefined && replacementRule === undefined) continue
-      if (typeof entry.description !== 'string') continue
-      const description = entry.description
-      // 分段替换：固定句式逐段换中文，动态段（工具名列表、provider 相关尾句）
-      // 与参数名原样保留。守卫是「首句特征片段命中」——第三方同名工具不含它。
-      if (replacementRule !== undefined) {
-        if (!description.includes(replacementRule.match)) continue
-        let merged = description
-        for (const part of replacementRule.replacements) merged = merged.split(part.en).join(part.zh)
-        entry.description = merged
-        continue
-      }
-      const flavors = TOOL_FLAVOR_DESC_ZH[entry.name]
-      if (flavors !== undefined) {
-        let replaced = false
-        for (const flavor of flavors) {
-          if (description.includes(flavor.match)) {
-            entry.description = flavor.zh
-            replaced = true
-            break
-          }
-        }
-        if (replaced) continue
-      }
-      if (match === undefined || !description.includes(match)) continue
-    const zh = TOOL_DESC_ZH[entry.name]
-    if (zh === undefined) continue
-    entry.description = zh
+    if (typeof entry.description !== 'string') continue
+    const localized = localizeToolDescription(entry.name, entry.description)
+    if (localized !== undefined) entry.description = localized
   }
 }
 

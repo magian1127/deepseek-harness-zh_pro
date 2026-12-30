@@ -1,0 +1,16 @@
+Available `run_code` tool `glob`:
+
+Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved.
+```ts
+tools.glob: (args: {
+  /** Glob pattern to match file paths against (e.g. "**\/*.ts", "src/**\/*.test.js"). A pattern with no "/" matches the basename at any depth, so "*" and "*.ts" both search the whole tree; include a separator to anchor the depth. */
+  pattern: string;
+  /** Directory to search in. Defaults to the session workspace; a relative path resolves against it. */
+  path?: string;
+}) => Promise<{
+  root: string;
+  paths: string[];
+  /** Ripgrep's diagnostics for what it could not search, present only when part of the search failed; the paths are everything ripgrep found in the paths it could search. Empty when ripgrep printed no diagnostics. */
+  incomplete?: string;
+}>
+```

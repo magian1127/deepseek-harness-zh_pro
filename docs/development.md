@@ -503,6 +503,7 @@ DSH 每个版本都会继续把更多 zh 词典和硬编码文案就地本地化
 - **P1 提示词/上下文/工具说明同步**：修复 `session_search`/`session_event_search` 特征失配与 `subagent_fork` 0.4.1 新首段半中半英残片，补齐 `cua` 原始绑定工具译文、`timeline:planning` 与 `timeline:state` 子代理 worker 版、`subagent:delegation` 5 句新原文，按 0.4.1 全文更新 `tool:pty-panel`（交还控制权 3 句）、`ui:deliverable-file-references`（绝对路径 + 尖括号）及 `user_terminal_list`/`plugin_manager`/`present`/`cua_run_code`。
 - **P1 客户端词典与 Cordis API 对齐**：删除 `zh-dict.ts` 死键 `settings.agentPreset.presetPtcName` / `presetCordisDescription` 与 6 个上游已吸收空转键，新增 `autoReview['auto.confirm.cost']`；`hot-mount.ts` 与 `hot-reload.ts` 优先调用 `ctx.use()`/`registry.use()`（兼容回退 `plugin()`），修复 `hot-reload.ts` 读取 `oldFiber.rawConfig ?? oldFiber.config ?? oldFiber._config`。
 - **门禁与审计**：`engines.dsh` 抬至 `>=0.4.1-alpha.1 <0.5.0-0`（0.11.9）；真实 0.4.1 新会话快照覆盖审计与门禁正负向结果见根 `docs/upgrade-dsh-041.md`。
+- **2026-12-31 补充：`tools:sdk` 逐工具块中文化**：用户报告系统提示词仍有大量英文；定位为 PTC 模式唯一工具声明 `tools:sdk` 只翻了固定说明模板，64 个工具的 description 段落与 200 条参数 JSDoc 注释仍为英文（87,192 字符中中文占比仅 1.9%）。新增 `prompt-zh-sdk-params.ts`（200 条精确匹配词典）与 `localizeSdkToolBlocks`，把 `localizeTools` 的翻译逻辑抽成共用助手 `localizeToolDescription` 并补 `codex_quota` 译文；根级 `scripts/audit-zh-prompt-coverage.mjs` 新增 `tools:sdk` 逐工具 description/参数 JSDoc 审计；`verify-cli` 新增真实 0.4.1 `glob` 工具块夹具、注释结束符转义断言与改版/未收录工具负向断言（916→927 项）。修复后真实会话快照审计：31/31 段、64/64 工具块 description、224/224 条参数 JSDoc 含中文，退出 0。
 
 ## DOM 文本层
 
@@ -948,8 +949,12 @@ WCAG 相对亮度公式算「底色 vs 文字」比值（正文要求 ≥ 4.5）
     运行时 `description.includes(特征)` 才替换，被第三方插件（如 hashline 替换的 edit）
     的实现保持英文。段落用 `match` 特征片段守卫——hashline/智谱在 Agent 作用域注册的
     同名阴影段落（`tool:read`/`tool:edit`/`tool:web_search`）不含官方片段，保持原样，
-    不会被按名盖回内置旧版。`tools:sdk` 是 `replacements` 分段替换（`split().join()`
-    逐段精确匹配）：固定说明模板翻中文，生成的 SDK 代码声明保留英文，替换不命中即原样。
+    不会被按名盖回内置旧版。`tools:sdk` 先用 `replacements` 分段替换（`split().join()`
+    逐段精确匹配）翻固定说明模板，再由 `localizeSdkToolBlocks` 逐工具块处理：
+    description 段落复用同一份 `localizeToolDescription`（与工具 schema 同一译文与
+    官方特征守卫），声明里的参数 JSDoc 注释由 `SDK_PARAM_DESC_ZH`（`src/lib/prompt-zh-sdk-params.ts`，
+    按上游 `collapseProse` 后完整英文原文精确匹配的词典）替换并把译文中的注释结束符
+    按上游规则转义；TypeScript 类型签名保留英文。任一层未命中即保持原文。
     `plan:policy` 的文本来自 preset 配置（`{ zh, en }` 条目），仅原文
     逐字一致才替换；section 文本为空（非计划模式）时跳过，绝不凭空注入。
     `team:policy` 用 `match` 守卫（`TEAM_POLICY_MATCH`），另导出上游逐字副本

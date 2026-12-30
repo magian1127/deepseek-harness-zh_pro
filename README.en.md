@@ -29,7 +29,7 @@ the per-keystroke stutter), or **Revert** to drop the drafts.
 | --- | --- | --- |
 | Chinese completion | On | Chinese UI only: fixes confirmed leftover English and normalizes terminology, count, and duration formats (e.g. 15.2K → 1.52万, 1M → 100万) |
 | Agent-role prompt localization | Off | Swaps the built-in roles' system prompts for Chinese; locked on a new session's first request, never retrofitted |
-| Tool-description localization | Off | Localizes official tool descriptions; tool names, parameters, and third-party tools stay unchanged; new sessions only |
+| Tool-description localization | Off | Localizes official tool descriptions, including per-tool descriptions and parameter JSDoc comments inside the PTC `tools:sdk` block; tool names, TypeScript signatures, and unrecognized text stay unchanged; new sessions only |
 | Injected-context localization | Off | Turns DSH-injected official context into Chinese, consistent in the GUI and the model request; new sessions only. Covers the runtime-context snapshot (header and body), time readings, workspace-instruction frames, the skill catalog frame, and approval/plan-mode notices |
 | Prompt injection | Off | Injects the "Injected text" into subsequent requests. The default text is "始终用中文进行推理，并用中文输出你的思考过程。" — always reason in Chinese and write the thinking process in Chinese. |
 

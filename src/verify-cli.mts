@@ -1905,6 +1905,35 @@ try {
           stubSectionsFactory = sdkReplFactory
           const sdkReplAssembly = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
           checkNoResidue(sdkReplAssembly.sections[0].text, 'section tools:sdk（TS repl）')
+          // tools:sdk 逐工具块（DSH 0.4.1 真实 English 原文夹具）：标题翻中文后，
+          // description 复用工具说明译文表，参数 JSDoc 走精确词典；TypeScript
+          // 签名保持原样，改版文本与未收录工具保持英文（绝不套旧译文）。
+          {
+            const sdkFixtureDir = join(dirname(fileURLToPath(import.meta.url)), 'src', 'test-fixtures')
+            const sdkGlobFixture = readFileSync(join(sdkFixtureDir, 'tools-sdk-glob-041.txt'), 'utf8')
+            stubSectionsFactory = function () { return [{ name: 'tools:sdk', text: sdkGlobFixture }] }
+            const sdkToolAssembly = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
+            const sdkToolText = sdkToolAssembly.sections[0].text
+            check(sdkToolText.includes('可用的 `run_code` 工具 `glob`：'), true, 'tools:sdk 工具块标题翻成中文')
+            check(sdkToolText.includes('查找路径与 glob 模式匹配的文件'), true, 'tools:sdk 工具块 description 复用译文表翻成中文')
+            check(sdkToolText.includes('Find files, not directories'), false, 'tools:sdk 工具块英文 description 残留清除')
+            check(sdkToolText.includes('/** 用于匹配文件路径的 glob 模式'), true, 'tools:sdk 参数 JSDoc 注释翻成中文')
+            check(sdkToolText.includes('**\\/*.ts'), true, 'tools:sdk 中文 JSDoc 里的注释结束符转义与上游一致')
+            check(sdkToolText.includes('Glob pattern to match file paths against'), false, 'tools:sdk 英文 JSDoc 残留清除')
+            check(sdkToolText.includes('tools.glob: (args: {'), true, 'tools:sdk TypeScript 签名保持原样')
+            const driftedText = 'Available `run_code` tool `glob`:\n\nFind files, but this sentence was reworded upstream.\n```ts\ntools.glob: (args: {\n  /** Glob pattern to match file paths against (REWORDED upstream). */\n  pattern: string;\n}) => Promise<unknown>\n```'
+            stubSectionsFactory = function () { return [{ name: 'tools:sdk', text: driftedText }] }
+            const driftedAssembly = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
+            const driftedOut = driftedAssembly.sections[0].text
+            check(driftedOut.includes('Find files, but this sentence was reworded upstream.'), true, 'tools:sdk 改版 description 不套用旧译文')
+            check(driftedOut.includes('REWORDED upstream'), true, 'tools:sdk 改版 JSDoc 注释不套用旧译文')
+            const unknownText = 'Available `run_code` tool `third_party_tool`:\n\nDo some custom thing.\n```ts\ntools.third_party_tool: (args: {\n  /** Custom arg. */\n  arg: string;\n}) => Promise<unknown>\n```'
+            stubSectionsFactory = function () { return [{ name: 'tools:sdk', text: unknownText }] }
+            const unknownAssembly = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
+            const unknownOut = unknownAssembly.sections[0].text
+            check(unknownOut.includes('Do some custom thing.'), true, 'tools:sdk 未收录工具 description 保持英文')
+            check(unknownOut.includes('Custom arg.'), true, 'tools:sdk 未收录工具 JSDoc 保持英文')
+          }
           stubSectionsFactory = residueSectionsFactory
         }
         // 反证：判据必须能抓住「守卫失配」与「en 片段过期」。
