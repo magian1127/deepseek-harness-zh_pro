@@ -5,12 +5,12 @@
 
 ## 适用范围
 
-- 支持 DeepSeek Harness `>=0.4.0-alpha.1 <0.5.0-0`（`package.json` 的 `engines.dsh` 声明；DSH 在安装、profile 启动的 bundle 载入与 patch 行准入三处按它判定，低于 0.4.0-alpha.1 的版本会拒绝安装或加载本包）。每次适配新的 DSH 版本，插件都会同步抬高该下界——这是"旧版 DSH 不得安装新版插件"的唯一门禁。完整浏览器增强运行在 `web`；一次性无头任务使用 `headless` profile，需单独安装本 bundle。
+- 支持 DeepSeek Harness `>=0.4.1-alpha.1 <0.5.0-0`（`package.json` 的 `engines.dsh` 声明；DSH 在安装、profile 启动的 bundle 载入与 patch 行准入三处按它判定，低于 0.4.1-alpha.1 的版本会拒绝安装或加载本包）。每次适配新的 DSH 版本，插件都会同步抬高该下界——这是"旧版 DSH 不得安装新版插件"的唯一门禁。完整浏览器增强运行在 `web`；一次性无头任务使用 `headless` profile，需单独安装本 bundle。
 - profile 共用 `${DSH_HOME:-~/.dsh}/settings.yaml`，所以无头模式遵循 Web 已保存的 `dsh-zh` Host 设置；它没有 Client，浏览器增强不进入无头模式。
 - 无头模式没有额外日志约束；本插件处理自己的提示注入、DSH 官方工具/上下文，以及
   「网络搜索」的后端接管与 agent 作用域工具壳（headless profile 需单独安装本 bundle，
   详见「网络搜索」章）。
-- 词典基线为 DSH 0.4.0-alpha.1：已按该版本复扫客户端 zh 词典（删除 5 个已失效的覆盖键）与模型侧提示词/工具说明（删除 7 个已移除工具的译文与 3 条工具指引段，新增 `behavior:progress-updates` 段、Team 策略与 PTC SDK 模板的中文化）。CUA 指导段在 0.4.0 被整段重写（Windows 分「系统输入可用 / 被禁用」两变体），已按真实渲染文本完整重译并用整段 SHA-256 守卫：上游任何改动即落空回退英文，不会用旧静态中文遮住新规则。其余没有对应条目的界面/段落仍按英文原样回退；每次升级按工作区根仓库的 `docs/zh-prompt-coverage.md` 用真实会话快照审计初始提示词与工具说明。
+- 词典基线为 DSH 0.4.1-alpha.1：已按该版本复扫客户端 zh 词典（清理 `settings.agentPreset` 2 个死键与 6 个已被上游吸收的空转键，补充 `autoReview['auto.confirm.cost']` 的 token 术语替换）与模型侧提示词/工具说明（`run_code` 改为完整分段翻译保留 2KB `scoped-repl` 执行规则；`computer-use:dsh-cua` 覆盖 0.4.1 渐进披露 4 种短引流变体与非渐进披露长文哈希；同步 `session_search`/`session_event_search`/`subagent_fork`/`cua`/`tool:pty-panel`/`ui:deliverable-file-references`/`timeline:planning` 与 `timeline:state` 子代理 worker 版/`subagent:delegation` 5 句新原文；并将 `regimes` 持久化至 `globalThis` 且支持冷重启后按历史 `system/message` 恢复中文会话锁定）。其余没有对应条目的界面/段落仍按英文原样回退；每次升级按工作区根仓库的 `docs/zh-prompt-coverage.md` 用真实会话快照审计初始提示词与工具说明。
 - Node.js 要求：`^22.19.0 || >=24.0.0`。
 - 中文补全只在 Web 中文界面生效；其余 Web 界面增强在中文和英文界面都生效，只受各自开关控制，文案随界面语言切换。
 - 提示词注入只受自身开关控制，与界面语言无关，默认关闭。

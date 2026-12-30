@@ -36,7 +36,9 @@ export interface HostContext {
   // `cannot get property "off" without inject`（2026-10-18 实测导致 dsh web 致命
   // 加载失败）。取消监听只能用这里返回的 disposer 或 fiber 卸载。
   on(name: string, handler: (...args: any[]) => unknown, options?: { prepend?: boolean }): (() => unknown) | undefined
-  plugin(plugin: unknown, config: Record<string, unknown>): PluginHandleLike
+  /** DSH 0.4.1 起 Cordis 推荐 use()，plugin() 为已弃用兼容别名。 */
+  use?(plugin: unknown, config: Record<string, unknown>): PluginHandleLike
+  plugin?(plugin: unknown, config: Record<string, unknown>): PluginHandleLike
 }
 
 export interface PackageSnapshot {

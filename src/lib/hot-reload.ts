@@ -316,8 +316,15 @@ export async function reloadSelf(ctx: HostContext): Promise<ReloadAttempt> {
   }
   // ctx.registry 不在 HostContext 的公开类型上（Cordis 内部面），运行时存在。
   const registry = (ctx as unknown as { registry?: RegistryPrivate }).registry
-  if (registry === undefined || typeof registry.plugin !== 'function' || typeof registry.delete !== 'function') {
-    const record = { at, outcome: 'unavailable' as const, error: 'ctx.registry.plugin/delete 不可用' }
+  const registryMount = registry === undefined
+    ? undefined
+    : typeof registry.use === 'function'
+      ? registry.use
+      : typeof registry.plugin === 'function'
+        ? registry.plugin
+        : undefined
+  if (registry === undefined || registryMount === undefined || typeof registry.delete !== 'function') {
+    const record = { at, outcome: 'unavailable' as const, error: 'ctx.registry.use/plugin/delete 不可用' }
     writeReloadRecord(record)
     return record
   }
@@ -374,14 +381,17 @@ export async function reloadSelf(ctx: HostContext): Promise<ReloadAttempt> {
 
   // ---- 第 3 步：替换注册，把新 fiber 挂回原 entry ----
   // 与官方 partialReload 的 reload() 完全同构（vendor/hmr/src/index.ts:353-360）：
-  //   registry.plugin() 的返回值本身就是 Fiber（同时是 PromiseLike<Fiber>），
+  //   registry.use() / registry.plugin() 的返回值本身就是 Fiber（同时是 PromiseLike<Fiber>），
   //   直接当 fiber 用；再把 entry 互相挂回去。
-  const config = oldFiber._config
+  // DSH 0.4.1 Cordis Fiber 使用 rawConfig（不再是 _config），按新→旧顺序读取。
+  const config = oldFiber.rawConfig ?? oldFiber.config ?? oldFiber._config
   const entryRef = oldFiber.entry
   const registryOfFiber = (oldFiber.parent as { registry?: RegistryPrivate } | undefined)?.registry
-  const target = registryOfFiber !== undefined && typeof registryOfFiber.plugin === 'function'
+  const target = registryOfFiber !== undefined
+    && (typeof registryOfFiber.use === 'function' || typeof registryOfFiber.plugin === 'function')
     ? registryOfFiber
     : registry
+  const targetMount = typeof target.use === 'function' ? target.use : target.plugin!
   setReloadInFlight(true)
   // 换血前先主动拆掉自己的 watcher 并放弃所有权：
   //   · 旧 watcher 的 disposer 挂在 hmr 的 ownerContext 上，registry.delete 会
@@ -395,7 +405,7 @@ export async function reloadSelf(ctx: HostContext): Promise<ReloadAttempt> {
   writeReloadSequence({ hadStopper, stopped })
   try {
     target.delete(oldPlugin)
-    const newFiber = target.plugin(newPlugin, config, () => []) as unknown as FiberPrivate
+    const newFiber = targetMount.call(target, newPlugin, config, () => []) as unknown as FiberPrivate
     newFiber.entry = entryRef
     if (entryRef !== undefined && entryRef !== null) {
       ;(entryRef as { fiber?: unknown }).fiber = newFiber
@@ -459,6 +469,8 @@ interface LoaderEntryPrivate {
 
 /** Cordis fiber 的私有面（换血后要把新 fiber 挂回原 entry）。 */
 interface FiberPrivate {
+  rawConfig?: unknown
+  config?: unknown
   _config?: unknown
   entry?: unknown
   parent?: unknown
@@ -466,7 +478,8 @@ interface FiberPrivate {
 
 /** Cordis registry 的私有面。 */
 interface RegistryPrivate {
-  plugin(plugin: unknown, config?: unknown, getOuterStack?: () => string[]): { ctx: unknown }
+  use?(plugin: unknown, config?: unknown, getOuterStack?: () => string[]): { ctx: unknown }
+  plugin?(plugin: unknown, config?: unknown, getOuterStack?: () => string[]): { ctx: unknown }
   delete(plugin: unknown): unknown
 }
 

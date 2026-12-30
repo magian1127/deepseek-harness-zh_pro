@@ -71,6 +71,13 @@ const DELEGATION_EN = 'You are a delegated subagent: your permission scope was f
   + 'When the task needs access beyond that scope, do not retry the denied operation; state the '
   + 'limitation in your reply so the delegating agent can handle it.'
 const DELEGATION_ZH = '你是被委派的子代理：你的权限范围在启动时已固定，无法在本会话内扩大——需要审批的操作会被自动拒绝。当任务需要超出该范围的访问时，不要重试被拒绝的操作；在回复中说明该限制，让委派方处理。'
+// DSH 0.4.1 起 subagent:delegation 新增后 3 句人机消息归属与答复对象说明；保留旧版兼容历史快照。
+const DELEGATION_041_EN = DELEGATION_EN
+  + ' Messages from other agents begin with "Agent <name> sent a message:".'
+  + ' Other user messages come from the human user, who reads this conversation directly.'
+  + ' You can still message other agents to coordinate, but answer the human user in your reply.'
+const DELEGATION_041_ZH = DELEGATION_ZH
+  + ' 来自其它代理的消息以 "Agent <name> sent a message:" 开头。其它用户消息来自直接阅读本对话的人类用户。你仍可以给其它代理发消息以协调工作，但在你的回复中请回答人类用户。'
 // working-directory:current（required，动态路径 JSON 字符串）。
 const WORKDIR_RE = /^Current working directory: (".+")\.$/
 // harness:source / app:web-surface 的 context 值（0.2.1 起路径与 URL 搬到这里）。
@@ -97,6 +104,15 @@ const SUBAGENT_ROOT_MISSING_RE = /^Your agent id is "(.+?)"\. Your subagent tree
 //   （注意原文用弯撇号 `’`，逐字匹配）。
 // 只翻标题前缀与提醒句本身，JSON 结构原样保留——模型读到的仍是官方字段值。
 const TIMELINE_STATE_RE = /^Current Timeline plan \(turn-start state, not a new request\): (.+)$/
+const TIMELINE_OPEN_DISCUSSIONS_EN = 'Address open discussions at a safe checkpoint. Use timeline_read with annotation set to the ID if you need the full message or context. Save replies with timeline_reply. Apply pause or continue to the requested scope before confirming it.'
+const TIMELINE_OPEN_DISCUSSIONS_ZH = '在安全检查点处理未关闭的讨论。需要完整消息或上下文时，用 timeline_read 并把 annotation 设为该 ID。用 timeline_reply 保存回复。确认前先对请求的范围应用暂停或继续。'
+const TIMELINE_STORAGE_UNAVAILABLE_EN = 'Timeline storage is unavailable. Continue ordinary work and report the error; preserve saved plans instead of creating replacements.'
+const TIMELINE_STORAGE_UNAVAILABLE_ZH = 'Timeline 存储不可用。继续正常处理工作并报告该错误；保留已保存的计划，不要另建替代计划。'
+// DSH 0.4.1 子代理 worker 形态的 timeline:state（delegationContext）。
+const TIMELINE_DELEGATION_RE = /^Timeline delegation: parent ([^;.\n]+)(?:; plan owner ([^;.\n]+))?(?:; current tree ([^:\n]+): (".+"))?\. These are references, not assignments\. Use the tree\/task IDs in the latest assignment message; report missing IDs to the parent\.$/
+const TIMELINE_WORKER_NO_PARENT_EN = 'Report assigned work to the delegating agent.'
+const TIMELINE_WORKER_NO_PARENT_ZH = '向委派你的代理汇报已分配的工作。'
+const TIMELINE_WORKER_CYCLE_RE = /^Report assigned work to parent ([^.\n]+)\.$/
 const TIMELINE_MAINTENANCE_EN = 'Task progress checkpoint: Save changes to the current goal’s tree, or start one if this multi-step goal has none. Use timeline_pull when choosing the next task.'
 const TIMELINE_MAINTENANCE_ZH = '任务进度检查点：把改动保存到当前目标的树，或为这个多步骤目标新建一棵树。用 timeline_pull 选择下一个任务。'
 
@@ -257,6 +273,20 @@ function localizeSnapshotBody(text: string): string {
       if (tl !== null) {
         lines[j] = `当前 Timeline 计划（轮次开始时的状态，不是新请求）：${tl[1]}`
         blockChanged = true
+        continue
+      }
+      const tld = lines[j].match(TIMELINE_DELEGATION_RE)
+      if (tld !== null) {
+        const ownerPart = tld[2] === undefined ? '' : `；计划所有者 ${tld[2]}`
+        const treePart = tld[3] === undefined || tld[4] === undefined ? '' : `；当前任务树 ${tld[3]}：${tld[4]}`
+        lines[j] = `Timeline 委派参考：父会话 ${tld[1]}${ownerPart}${treePart}。这些只是参考而非任务分配。请使用最新分配消息中的树/任务 ID；如缺失 ID 请向父会话报告。`
+        blockChanged = true
+        continue
+      }
+      const tlc = lines[j].match(TIMELINE_WORKER_CYCLE_RE)
+      if (tlc !== null) {
+        lines[j] = `向父会话 ${tlc[1]} 汇报已分配的工作。`
+        blockChanged = true
       }
     }
     if (blockChanged) {
@@ -324,7 +354,11 @@ const CONTEXT_ZH_VALUES = new Map<string, string>([
   [SANDBOX_DANGER_EN, SANDBOX_DANGER_ZH],
   [APPROVAL_NEVER_EN, APPROVAL_NEVER_ZH],
   [APPROVAL_ASK_EN, APPROVAL_ASK_ZH],
+  [DELEGATION_041_EN, DELEGATION_041_ZH],
   [DELEGATION_EN, DELEGATION_ZH],
+  [TIMELINE_OPEN_DISCUSSIONS_EN, TIMELINE_OPEN_DISCUSSIONS_ZH],
+  [TIMELINE_STORAGE_UNAVAILABLE_EN, TIMELINE_STORAGE_UNAVAILABLE_ZH],
+  [TIMELINE_WORKER_NO_PARENT_EN, TIMELINE_WORKER_NO_PARENT_ZH],
   [TIMELINE_MAINTENANCE_EN, TIMELINE_MAINTENANCE_ZH],
 ])
 

@@ -47,7 +47,7 @@ npm test
 - `dsh.bundle.patch → ./cordis.patch.yml`；
 - `dsh.client` 的 web 平台、立即加载和依赖包名。
 
-### `engines` 门禁（DSH 0.2.1 起；当前基线 0.4.0-alpha.1）
+### `engines` 门禁（DSH 0.2.1 起；当前基线 0.4.1-alpha.1）
 
 DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatibility.ts`）
 先看清单有没有 `engines.dsh`：**有则它单独决定结果，`peerDependencies` 完全被忽略**；
@@ -59,21 +59,21 @@ DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatib
 ```jsonc
 "engines": {
   "node": "^22.19.0 || >=24.0.0",
-  "dsh": ">=0.4.0-alpha.1 <0.5.0-0"
+  "dsh": ">=0.4.1-alpha.1 <0.5.0-0"
 }
 ```
 
 - `engines` 必须始终是**对象**，`engines.dsh` 必须是**字符串**，否则该包被拒绝加载。
 - 保留 `node` 键，只新增 `dsh` 键；不要把 `engines` 改成字符串或数组。
 - `engines.dsh` 里写 `workspace:*` / `workspace:^` 一律判不兼容（只有 peer 才允许 workspace 协议）。
-- **下界 = 本次实际适配并验证过的 release tag**（当前 `dsh-v0.4.0-alpha.1`）。每次适配新的 DSH
+- **下界 = 本次实际适配并验证过的 release tag**（当前 `dsh-v0.4.1-alpha.1`）。每次适配新的 DSH
   版本后**必须**同一次抬高下界：安装、bundle 载入、patch 行准入与插件市场都只读这一个字段，
   npm / GitHub / tarball / `link:` / 手写 patch 行没有例外；保留旧下界等于让旧版 DSH 继续
   安装新版插件。
 - **上界用下一个主版本的 `-0` 哨兵**：`<0.5.0` 会**放行** `0.5.0-alpha.1`（预发布排序低于
   0.5.0），`<0.5.0-0` 才能把整条 0.5.0 预发布线排除，同时保留 `0.4.x` 的预发布。
-- 下界是**闭区间起点**：`>=0.4.0-alpha.1` 含 `0.4.0-alpha.1` 本身，**不能**拿它做负向样本；
-  负向样本用 `0.3.0-rc.1`（低一档）或 `0.5.0-alpha.1`（验上界）。
+- 下界是**闭区间起点**：`>=0.4.1-alpha.1` 含 `0.4.1-alpha.1` 本身，**不能**拿它做负向样本；
+  负向样本用 `0.4.0-alpha.1`（低一档）或 `0.5.0-alpha.1`（验上界）。
 - 改完用共享验证器核对（直接调用官方 `evaluatePluginCompatibility`，不是复刻逻辑），
   **正向与负向都要跑**：
 
@@ -81,7 +81,7 @@ DSH 0.2.1 的 plugin-compatibility（`packages/boot/app-boot/src/plugin-compatib
 # 在插件工作区根目录（Node >= 23.6 可直接 node；Node 22 用 checkout 的 npx tsx）
 $env:DSH_CHECKOUT = '<deepseek-harness 检出根目录>'
 node scripts/check-engines-dsh.mjs deepseek-harness-zh_pro                          # 正向：必须退出 0
-node scripts/check-engines-dsh.mjs --runtime 0.3.0-rc.1 deepseek-harness-zh_pro   # 负向：必须退出 1
+node scripts/check-engines-dsh.mjs --runtime 0.4.0-alpha.1 deepseek-harness-zh_pro   # 负向：必须退出 1
 ```
 
 `./package.json` 导出用于 client-modules 扫描；缺失时插件可能被静默跳过并返回 404。
@@ -494,6 +494,15 @@ DSH 每个版本都会继续把更多 zh 词典和硬编码文案就地本地化
 - **Workspace v3**：`session-delete.ts` 的恢复归组原读 `Workspace.path`（已移除）→ 改为 `resolveByPath` → `environments.mainDirectory` → 旧 `path` 回退，并在 `verify-cli` 加 0.4.0 形状回归。
 - **真实会话覆盖审计**：`session-7549cfe4-7977-426c-879c-41897c62aa90` 的初始提示词 29 段中 28 段含中文，唯一整段英文是 CUA（18,281 字符）；59 个工具顶层 description 全部含中文。补齐后用修复后的模拟快照复跑根级 `scripts/audit-zh-prompt-coverage.mjs` → 29/29 段、59/59 工具、退出 0。升级硬性步骤与抓法见工作区 `docs/zh-prompt-coverage.md`（根仓库文档；本仓库只记实现与验证结果）。
 - **验证**：`npm run typecheck`、`npm test` 四组全绿（verify-pairs 552、verify-archive 293、verify-cli 849、verify-hotmount 20）；门禁正负向见根 `docs/upgrade-dsh-040.md`。运行态 GUI 与新会话提示词复验未验（需用户重启后补跑）。
+
+#### DSH 0.4.1-alpha.1 复扫与迁移（2026-12-30）
+
+- **P0 根治热重载/重启后中文会话弹英文替换块**：`model-locale.ts` 的 `regimes` 迁至 `globalThis[Symbol.for('deepseek-harness-zh_pro.model-locale-regimes')]` 跨热重载保留；冷重启恢复已有会话时扫描历史 `system/message` 的中文指纹，已中文化过的会话恢复 `'zh'` 而非被误判为老英文会话。
+- **P0 `run_code` 完整 `scoped-repl` 规则翻译**：0.4.1 将默认模式切换为智能体模式（`ptc`）并收敛为 `scoped-repl`，`run_code` 从整段硬覆盖迁至 `TOOL_DESC_REPLACEMENTS` 分段精确替换，完整保留并翻译全部 2KB REPL/严格模式/变量复制/目录/本地与远端沙箱升级规则。
+- **P0 `computer-use:dsh-cua` 渐进披露适配**：`CUA_SECTION_ZH_041_VARIANTS` 覆盖 0.4.1 默认渐进披露的 4 种短引流文案（逐字全等匹配）及非渐进披露 Windows 长文（含 `## 平台规则` 新布局的精确 SHA-256，保留 0.4.0 兼容）。
+- **P1 提示词/上下文/工具说明同步**：修复 `session_search`/`session_event_search` 特征失配与 `subagent_fork` 0.4.1 新首段半中半英残片，补齐 `cua` 原始绑定工具译文、`timeline:planning` 与 `timeline:state` 子代理 worker 版、`subagent:delegation` 5 句新原文，按 0.4.1 全文更新 `tool:pty-panel`（交还控制权 3 句）、`ui:deliverable-file-references`（绝对路径 + 尖括号）及 `user_terminal_list`/`plugin_manager`/`present`/`cua_run_code`。
+- **P1 客户端词典与 Cordis API 对齐**：删除 `zh-dict.ts` 死键 `settings.agentPreset.presetPtcName` / `presetCordisDescription` 与 6 个上游已吸收空转键，新增 `autoReview['auto.confirm.cost']`；`hot-mount.ts` 与 `hot-reload.ts` 优先调用 `ctx.use()`/`registry.use()`（兼容回退 `plugin()`），修复 `hot-reload.ts` 读取 `oldFiber.rawConfig ?? oldFiber.config ?? oldFiber._config`。
+- **门禁与审计**：`engines.dsh` 抬至 `>=0.4.1-alpha.1 <0.5.0-0`（0.11.9）；真实 0.4.1 新会话快照覆盖审计与门禁正负向结果见根 `docs/upgrade-dsh-041.md`。
 
 ## DOM 文本层
 

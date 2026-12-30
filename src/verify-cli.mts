@@ -1109,7 +1109,7 @@ try {
             { name: 'list_agents', description: 'List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Rows carry names, descriptions, and status. A descendant\'s name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row\'s own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation.', parameters: { type: 'object', properties: {} } },
             { name: 'wait_agent', description: 'Wait for input at your next step, including agent messages, completion notifications, and user steering. Returns immediately if new input is pending. `timedOut: false` means new input is pending. Pending input is delivered to the model after code execution finishes.', parameters: { type: 'object', properties: {} } },
             { name: 'list_subagent_models', description: 'Inspect the routes available for explicit subagent model selection. No arguments: authorized providers. `provider`: that provider\'s authorized models. `provider` + `model`: that model and its reasoning efforts. Query when choosing an explicit child route or reasoning effort. Omit optional fields rather than sending empty strings.', parameters: { type: 'object', properties: {} } },
-            { name: 'session_search', description: 'Search prior sessions in the caller workspace and return the strongest matching event from each session.', parameters: { type: 'object', properties: {} } },
+            { name: 'session_search', description: 'Search titles, prompts, responses, thinking, and tool activity of prior sessions in the caller workspace and return one representative match per session.', parameters: { type: 'object', properties: {} } },
             { name: 'plugin_manager', description: 'List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle.', parameters: { type: 'object', properties: {} } },
             { name: 'read_mcp_resource', description: 'Read an MCP resource by URI from the named server. Use a listed URI or an expanded resource template.', parameters: { type: 'object', properties: {} } },
             // ---- subagent / subagent_fork：0.2.3 真实动态拼接形态（分段替换）----
@@ -1304,7 +1304,7 @@ try {
         const byName = Object.fromEntries(localeAssembly.tools.map(t => [t.name, t]))
         check(byName.terminal_open.description.includes('持久的、按 owner 隔离的终端会话'), true, 'terminal_open 说明换成中文')
         check(byName.schedule_create.description.includes('创建一个定时任务'), true, 'schedule_create 说明换成中文（0.2.2 新描述）')
-        check(byName.session_search.description.includes('搜索先前的会话'), true, 'session_search 说明换成中文')
+        check(byName.session_search.description.includes('搜索先前会话的标题、提示、回复、思考与工具活动'), true, 'session_search 说明换成中文（0.4.1 新描述）')
         check(byName.plugin_manager.description.includes('列出当前 profile 中的插件或 bundle'), true, 'plugin_manager 说明换成中文')
         check(byName.read_mcp_resource.description.includes('按 URI 从指定服务器读取 MCP 资源'), true, 'read_mcp_resource 说明换成中文')
       }
@@ -1536,6 +1536,129 @@ try {
           check(byName3.mcp__codegraph__codegraph_explore.description.includes('首选工具'), true, 'codegraph_explore 说明换成中文')
         } finally {
           stubSectionsFactory = savedFactory
+        }
+      }
+      // ---- DSH 0.4.1-alpha.1 适配回归（2026-12-30）----
+      {
+        const savedFactory041 = stubSectionsFactory
+        const extra041 = await import('./lib/prompt-zh-extra.js')
+        // 1) CUA 渐进披露 4 种短引流文案 + 0.4.1 Windows 长文两变体哈希 + timeline:planning worker 版 + tool:pty-panel 0.4.1
+        const cuaShortCases: ReadonlyArray<[string, string]> = [
+          [
+            'Use cua to observe and operate native applications. The cua API reference and platform rules are NOT in this prompt; before using cua, you MUST call skill({ name: "computer-use" }) to load them.',
+            '使用 cua 观察与操作原生应用',
+          ],
+          [
+            'Use cua inside run_code to observe and operate native applications. The cua API reference, bridge initialization, and platform rules are NOT in this prompt; before using cua, you MUST call inspect(await tools.skill({ name: "computer-use" })) to load them.',
+            '在 run_code 内使用 cua 观察与操作原生应用',
+          ],
+          [
+            'Use cua_run_code (with preinstalled global cua) to observe and operate native applications. The cua API reference and platform rules are NOT in this prompt; before calling cua_run_code, you MUST call skill({ name: "computer-use" }) to load them.',
+            '使用 cua_run_code（内置全局对象 cua）观察与操作原生应用',
+          ],
+          [
+            'Use cua_run_code (with preinstalled global cua) to observe and operate native applications. The cua API reference and platform rules are NOT in this prompt; before calling cua_run_code, you MUST call inspect(await tools.skill({ name: "computer-use" })) to load them.',
+            'inspect(await tools.skill({ name: "computer-use" })) 加载它们',
+          ],
+        ]
+        const ptyPanel041 = 'Terminals you open with terminal_open appear in the user\'s side panel. The user can watch them and type into them; once the user types into one, you can only read it until the user hands it back; terminal_list shows control=user for such a terminal and control=agent once it is yours again. After a hand-back, read the terminal before you send, because the user may have left a program running or text on the input line. terminal_close on a terminal the user controls only removes it from your terminal list: its shell and processes keep running for the user, and it can no longer be handed back. Use visible terminals for long-running processes the user should see, such as dev servers and watchers; keep using bash for short commands whose output you need now. Commands in these terminals run in the session sandbox and cannot request more access; when one is denied permission, run it with bash instead. Never type passwords or one-time codes; ask the user to enter them in the terminal.'
+        const timelineWorker041 = '## Shared task planning\nThe manager owns the shared Timeline tree. At milestones, blockers, and completion, report the assigned tree/task IDs, verified results, and remaining work to your parent through normal agent messages. Ask for missing IDs at the first checkpoint. Follow the latest assignment and pause/continue requests at safe checkpoints. Send discussion findings to your parent for a saved reply. Pass the same references if you delegate further.'
+        try {
+          for (const [enText, expectedZh] of cuaShortCases) {
+            stubSectionsFactory = () => [{ name: 'computer-use:dsh-cua', text: enText }]
+            const res = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
+            check(res.sections[0].text.includes(expectedZh), true, `0.4.1 CUA 短引流变体中文化：${expectedZh}`)
+            check(res.sections[0].text.includes('are NOT in this prompt'), false, '0.4.1 CUA 短引流变体无英文残留')
+          }
+          stubSectionsFactory = () => [
+            { name: 'timeline:planning', text: timelineWorker041 },
+            { name: 'tool:pty-panel', text: ptyPanel041 },
+          ]
+          const resSections041 = await localeSystemPrompt.assemble({ agent: newAgent, scope: newAgent })
+          check(resSections041.sections[0].text.includes('## 共享任务规划'), true, '0.4.1 timeline:planning 子代理 worker 版中文化')
+          check(resSections041.sections[0].text.includes('The manager owns'), false, '0.4.1 timeline:planning worker 版无英文残留')
+          check(resSections041.sections[1].text.includes('control=user') && resSections041.sections[1].text.includes('收回控制权后，发送输入前先读取终端'), true, '0.4.1 tool:pty-panel 补齐交还控制权 3 句新规则')
+          check(resSections041.sections[1].text.includes('After a hand-back'), false, '0.4.1 tool:pty-panel 无英文残留')
+          // 2) run_code 0.4.1 完整 scoped-repl 执行规则分段替换（不得吞规则）
+          const runCode041En = 'Execute a TypeScript program against the available tools. Takes two required arguments: `code`, the program to execute, and `description`, a short summary of what the program does. Call tools as `await tools.name(args)` per the declarations in the system prompt. Show selected text and images with inspect(...values).'
+            + ' The program contains TypeScript REPL statements; only erasable syntax is accepted, with no enum or namespaces. Type annotations are advisory. Top-level declarations and await are supported; top-level return is not supported.'
+            + ' Use inspect(...values) to display output. Do not use console. Use the raw form of a template literal only for short text whose backslashes must stay exactly as written, such as a regular expression; write other text, in particular file contents and commands, as ordinary strings. Write file contents as an array of quoted strings, one line each, joined with newlines; never as one template literal.'
+            + ' The program runs in strict mode: assigning an undeclared name throws, so use globalThis for intentional globals; eval and new Function are unavailable. Variables, functions, and imported modules remain in memory for this Agent across calls. Each call runs one program in its own top-level scope. Its top-level let, const, var, class, and function declarations, and the names it received from earlier programs, are copied into the top-level scope of later programs: later programs receive copies of these variables, not references to them, so an object they hold is still shared. In one program, either use a copied name or declare it again; do not declare a name and also use its copied value. Assigning to a copied name, even one declared with const, changes only this program\'s copy, which later programs receive. Do not declare var inside blocks; a block-level var changes which value later programs copy. Functions and still-running code from earlier programs keep the values they captured, and assignments they make later are not copied; keep shared mutable state in objects. If a program fails before a declaration of an existing name finishes, later programs keep that name\'s earlier value.'
+            + ' Use await import(...) for modules; require and module are unavailable. Relative import specifiers resolve from the working directory of this environment\'s first program, while process.cwd() and relative file paths follow each program\'s working directory. Direct filesystem access follows the environment\'s launch-time sandbox policy; process.env starts empty.'
+            + ' Timeout and cancellation results say whether retained variables were preserved or cleared. Restart, sandbox changes, or process failure clears them. Recreate missing variables and resources; conversation history does not restore state. Earlier mutations and tool effects are not rolled back. Approved sandbox escalations use a fresh environment and discard its variables afterward. Await tools and cleanup before the program ends; unfinished tools reject. After completion, timeout, or cancellation, new tool calls are rejected and captured output is discarded; background work may still change state. Await child-process completion before the program ends; raw output belongs to the active evaluation.'
+            + ' Each program starts in the Session\'s current directory. Running programs keep their initial directory.'
+            + ' A sandbox escalation approves this complete program and its nested tool calls for one execution only. Request wider access only after evidence of a denial. Earlier effects may already have completed: inspect them before explicitly retrying. Programs are never replayed automatically.'
+          const origAssemble041 = localeSystemPrompt.assemble
+          // 通过直接构造新对象走一次已包装的 assemble，覆盖 0.4.1 新工具形态：run_code / session_event_search / subagent_fork / cua
+          const savedToolsOriginal = localeOriginal
+          void savedToolsOriginal
+          const fake041Assembly = {
+            sections: [],
+            tools: [
+              { name: 'run_code', description: runCode041En },
+              { name: 'session_event_search', description: 'Search titles, prompts, responses, thinking, and tool activity in one authorized session; the current session excludes the step performing this call.' },
+              { name: 'subagent_fork', description: 'Delegate a task to a subagent that inherits this conversation through the last completed step, including earlier tool results in this turn. Use it for follow-up analysis, review, or other work that needs this context. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.' },
+              { name: 'cua', description: 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.' },
+            ],
+          }
+          // 复用 runAssembleRewriters 通道验证 0.4.1 工具说明
+          const patchMod041 = await import('./lib/assemble-patch.js')
+          let captured041: any = null
+          const fakeSys041 = {
+            async assemble(_args?: any) {
+              return fake041Assembly
+            },
+          }
+          const dummyCtx041 = { effect() {} }
+          patchMod041.ensureAssemblePatch(dummyCtx041 as never, fakeSys041)
+          captured041 = await fakeSys041.assemble({ agent: newAgent, scope: newAgent })
+          const byName041 = Object.fromEntries(captured041.tools.map((t: any) => [t.name, t]))
+          check(byName041.run_code.description.includes('不支持顶层 return'), true, '0.4.1 run_code 保留并翻译 scoped-repl 顶层 return 规则')
+          check(byName041.run_code.description.includes('严格模式下运行'), true, '0.4.1 run_code 保留并翻译严格模式与变量复制规则')
+          check(byName041.run_code.description.includes('模块用 await import(...)'), true, '0.4.1 run_code 保留并翻译模块导入与沙箱规则')
+          check(byName041.run_code.description.includes('沙箱升级仅批准这一个完整程序及其嵌套工具调用执行一次'), true, '0.4.1 run_code 保留并翻译沙箱升级指引')
+          check(byName041.run_code.description.includes('The program contains TypeScript REPL'), false, '0.4.1 run_code 无 scoped-repl 英文残留')
+          check(byName041.session_event_search.description.includes('在一个已授权会话中搜索标题、提示、回复、思考与工具活动'), true, '0.4.1 session_event_search 说明换成中文')
+          check(byName041.subagent_fork.description.includes('截至上一个已完成步骤，含本轮更早的工具结果'), true, '0.4.1 subagent_fork 新首段换成中文')
+          check(byName041.subagent_fork.description.includes('Delegate a task to a subagent'), false, '0.4.1 subagent_fork 无英文首段残留')
+          check(byName041.cua.description.includes('检查桌面访问权限，选择应用与窗口'), true, '0.4.1 cua raw 绑定工具说明换成中文')
+          // 3) regimes 跨热重载持久保持 + 冷重启恢复中文历史会话（不把已有中文会话打回英文）
+          check(typeof localeMod.resetRegimesForTest === 'function', true, 'model-locale 导出测试重置入口')
+          const restartedZhAgent = {
+            session: {
+              id: 'restarted-zh-session-041',
+              snapshotEvents: () => [
+                {
+                  type: 'system/message',
+                  data: { message: { role: 'system', content: [{ type: 'text', text: '你是由 DeepSeek Harness 驱动的 AI 代理。' }] } },
+                },
+                { type: 'assistant/message', data: { text: '你好' } },
+              ],
+            },
+          }
+          const restartedEnAgent = {
+            session: {
+              id: 'restarted-en-session-041',
+              snapshotEvents: () => [
+                {
+                  type: 'system/message',
+                  data: { message: { role: 'system', content: [{ type: 'text', text: 'You are an AI agent powered by DeepSeek Harness.' }] } },
+                },
+                { type: 'assistant/message', data: { text: 'hello' } },
+              ],
+            },
+          }
+          check(localeMod.regimeOf(restartedZhAgent), 'zh', '冷重启恢复已有中文会话时自愈为 zh（不弹英文 replacement）')
+          check(localeMod.regimeOf(restartedEnAgent), 'en', '冷重启恢复真正老英文会话仍保持 en')
+          // 验证 regimes 挂载在 globalThis 品牌符号上，跨模块重估保持不变
+          const globalRegimes = (globalThis as Record<symbol, unknown>)[Symbol.for('deepseek-harness-zh_pro.model-locale-regimes')] as Map<string, string>
+          check(globalRegimes instanceof Map && globalRegimes.get('restarted-zh-session-041') === 'zh', true, 'regimes 持久化在 globalThis 品牌符号上，热重载不丢失')
+          // 4) 验证 CUA 0.4.1 长文重排中文包含「## 平台规则」且位置正确
+          check(extra041.CUA_SECTION_ZH_041_ENABLED.includes('## 平台规则\n\nWindows：辅助功能树操作仅在窗口级可用'), true, '0.4.1 CUA 长文中文将平台规则移至 ## 平台规则 节')
+          check(extra041.CUA_SECTION_ZH_041_DISABLED.includes('## 平台规则\n\nWindows：辅助功能树操作仅在窗口级可用'), true, '0.4.1 CUA 禁用变体长文中文将平台规则移至 ## 平台规则 节')
+          void origAssemble041
+        } finally {
+          stubSectionsFactory = savedFactory041
         }
       }
       // 老会话：不重新注入
@@ -1970,6 +2093,33 @@ try {
         check(timelineOut.content[0].text.includes('Task progress checkpoint'), false, 'timeline:maintenance 英文提醒不再出现')
         check(timelineOut.source.sections[0].text.startsWith('当前 Timeline 计划（轮次开始时的状态，不是新请求）：'), true, 'timeline:state 的 source.sections 同步翻译（去重基准一致）')
         check(timelineOut.source.sections[1].text, '任务进度检查点：把改动保存到当前目标的树，或为这个多步骤目标新建一棵树。用 timeline_pull 选择下一个任务。', 'timeline:maintenance 的 source.sections 同步翻译')
+        // DSH 0.4.1 worker 版 timeline:state + subagent:delegation 新 5 句原文 + storage unavailable
+        const timelineWorkerEn = 'Timeline delegation: parent session-1; plan owner session-1; current tree tree-1: "升级适配". These are references, not assignments. Use the tree/task IDs in the latest assignment message; report missing IDs to the parent.'
+        const delegation041En = 'You are a delegated subagent: your permission scope was fixed when you were started and cannot be widened from inside this session — operations that require approval are rejected automatically. When the task needs access beyond that scope, do not retry the denied operation; state the limitation in your reply so the delegating agent can handle it. Messages from other agents begin with "Agent <name> sent a message:". Other user messages come from the human user, who reads this conversation directly. You can still message other agents to coordinate, but answer the human user in your reply.'
+        const workerSnapMsg = {
+          role: 'user',
+          id: 'ctx-worker-041',
+          content: [{
+            type: 'text',
+            text: `<system-reminder>\nThe following information describes your current session:\n\n${timelineWorkerEn}\n\n${delegation041En}\n</system-reminder>`,
+          }],
+          source: {
+            kind: 'runtime-context',
+            form: 'snapshot',
+            sections: [
+              { name: 'timeline:state', text: timelineWorkerEn },
+              { name: 'subagent:delegation', text: delegation041En },
+            ],
+          },
+        }
+        const workerDecision = await ctxDispatch({ agent: zhAgent, signal: { throwIfAborted: function () {} } }, async function () { return { kind: 'enter', messages: [workerSnapMsg] } })
+        const workerOut = workerDecision.messages[0]
+        check(workerOut.content[0].text.includes('Timeline 委派参考：父会话 session-1；计划所有者 session-1；当前任务树 tree-1："升级适配"'), true, '0.4.1 worker 版 timeline:state 换成中文并保留 ID/标题')
+        check(workerOut.content[0].text.includes('Timeline delegation:'), false, '0.4.1 worker 版 timeline:state 无英文残留')
+        check(workerOut.content[0].text.includes('来自其它代理的消息以 "Agent <name> sent a message:" 开头'), true, '0.4.1 subagent:delegation 新 5 句原文换成中文')
+        check(workerOut.content[0].text.includes('You are a delegated subagent:'), false, '0.4.1 subagent:delegation 无英文残留')
+        check(workerOut.source.sections[0].text.startsWith('Timeline 委派参考：父会话 session-1'), true, '0.4.1 worker 版 timeline:state 的 source.sections 同步翻译')
+        check(workerOut.source.sections[1].text.includes('在你的回复中请回答人类用户'), true, '0.4.1 subagent:delegation 的 source.sections 同步翻译')
         // subagent:identity（tool-subagent-control 注册，0.2.3 起取代旧的 Team Lead/
         // teammate 文案）：身份头与指引之间隔一个空行，`\n\n` 分块后是两块，分别由
         // 动态规则处理；Team 模式下的 subagent 少一行结果汇报要求。

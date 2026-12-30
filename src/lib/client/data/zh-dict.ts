@@ -39,15 +39,8 @@ const ZH = {
     'panel.trigger': 'Cordis 插件',
     'panel.runningCount': '{count} 个运行中',
   },
-    'settings.agentPreset': {
-      // 用户自定义叫法：上游官方名为「PTC 模式」，按用户要求改称「程序模式」。
-      // presetPtcDescription 的整句覆盖已**删除**（2026-09-23，0.1.7 复验）：上游把
-      // 该描述整段重写为「包含标准模式的所有能力，更适合批量调用工具，并对结果进行
-      // 筛选、整理、去重、统计或汇总的任务。」——新句子里既没有 PTC 也没有 SDK，
-      // 原先那句「…通过程序模式开发包呈现工具…」是**基于旧措辞**的，继续覆盖会让界面
-      // 显示过期内容。整句覆盖的前提是「与上游同义、只改叫法」，上游改义后必须撤掉。
-      presetPtcName: '程序模式',
-    },
+  // settings.agentPreset.presetPtcName 已随 DSH 0.4.1（session-modes）移除并改名为
+  // presetAgentName（官方简体中文为「智能体模式」），死键已清理。
   trajectory: {
     // 0.1.5 轨迹视图完全词典化（trajectory 命名空间）。上游 zh 值仍夹带
     // 英文残留（Round/token/tok/tok-s/Schema），整句覆盖仅处理无法用术语
@@ -145,28 +138,17 @@ const ZH_PARTIAL = {
   // 全树 0 处）；settings.models 的 keyPlaceholderNative 改名为
   // keyPlaceholderFallback、modelMaxTokens 已无该键，三处旧覆盖一并删除。
   'settings.agentPreset': {
-    // 上游 0.1.2-alpha.2 起 agentPreset 词典内置大量中文，但描述仍夹带
-    // 英文术语（Agent/Shell/Skills/bash/preset 等），按术语替换。
-    // error 已删除（2026-09-23，0.1.7 复验）：该键在部署版已不存在，补丁空转。
-    seatHint: ['agentLabel'],
-    headerHint: ['agentLabel'],
-    nav: ['agentLabel'],
-    sectionIntro: ['agentLabel'],
-    presetStandardDescription: ['agentLabel', 'shell', 'skills'],
-    // presetPtcName/presetPtcDescription（旧名 presetCodeName/presetCodeDescription）：
-    // 上游 0.1.2 已补全中文（「PTC 模式」/完整中文说明），不再需要本插件覆盖。
-    // 0.1.5 minimal 描述为「仅提供持久 shell 的单工具编码 Agent.」，
-    // 已不含 bash / str_replace_editor 字面量，仅 Agent 术语仍生效。
+    // DSH 0.4.1 复扫：seatHint/headerHint/nav/sectionIntro 上游中文已改作「会话模式」
+    // （不再含 Agent），presetCordisDescription 随内置 Creator 模式移除，均已清理；
+    // presetStandardDescription 仅 Agent 术语仍生效。
+    presetStandardDescription: ['agentLabel'],
     presetMinimalDescription: ['agentLabel'],
-    presetCordisDescription: ['agentLabel', 'preset'],
-    // 0.1.7 复验新增：「让 Agent 帮我创建预设模式」按钮文案。
     creatorDraft: ['agentLabel'],
   },
-  plan: {
-    // chip.off.aria / chip.off.title 已删除（2026-09-23，0.1.7 复验）：部署版
-    // plan 词典只剩 chip.on.*（其 zh 值已自带「计划模式」），off 两个键不存在。
-    'chip.on.aria': ['planMode'],
-    'chip.on.title': ['planMode'],
+  // plan 命名空间的 chip.on.aria / chip.on.title 已被上游吸收为完整中文（0.4.1 清理空转键）。
+  autoReview: {
+    // DSH 0.4.1 自动权限审查弹窗文案仍夹带英文 token（30%–40% 的 token 花销），对齐「词元」。
+    'auto.confirm.cost': ['token'],
   },
   skill: {
     'row.running': ['skill'],
@@ -192,9 +174,7 @@ const ZH_PARTIAL = {
     // 与 trajectory.tab.schema 同源问题（上游把 Schema 当专有名词保留）。
     'detail.field.inputSchema': [['Schema', '模式']],
     'detail.field.outputSchema': [['Schema', '模式']],
-    // 注意：tool.autoReview* 的「Auto review」**不译**——上游权限预设自己的 zh
-    // 词典就写作「Auto review」（auto.label / auto.confirm.*），是既定产品术语，
-    // 本插件跟随上游，不另起中文名。
+    // 注：DSH 0.4.1 起上游已将自动权限审查本地化为「自动」/「自动审查」，本插件跟随上游。
   },
   sidebarTerminal: {
     // 0.1.7 复验新增：侧栏终端功能自己的词典，zh 值仍夹带 Shell（同 shell 术语）。

@@ -29,6 +29,70 @@ export const TIMELINE_PLANNING_ZH = [
   '仅对 Timeline 任务树内容，用简体中文写标题、描述、进度说明、结果与讨论回复。其它工作与会话遵循用户的语言指令。',
 ].join('\n')
 
+/** timeline bundle 的子代理 worker 形态 `timeline:planning` 段（DSH 0.4.1）。 */
+export const TIMELINE_PLANNING_WORKER_MATCH = '## Shared task planning'
+export const TIMELINE_PLANNING_WORKER_ZH = [
+  '## 共享任务规划',
+  '管理者拥有共享 Timeline 任务树。在里程碑、遇到阻塞与完成时，通过普通代理消息向父会话汇报分配到的树/任务 ID、已验证的结果以及剩余工作。在第一个检查点主动询问缺失的 ID。在安全检查点遵循最新的任务分配与暂停/继续请求。把讨论发现发给父会话，由其保存共享回复。如果你进一步委派任务，沿用相同的引用。',
+].join('\n')
+
+/** PTC `run_code` 工具顶层 description 的分段替换表（DSH 0.4.1）。
+ * 0.4.1 将 Web/Desktop/headless 默认模式切换为智能体模式（`ptc`），并把
+ * ptc-runtime-node 收敛为唯一 `scoped-repl` 模式：`run_code` 的 description 动态
+ * 拼接 flavor 头 + ~2KB scoped-repl 执行规则 + 目录句 + 本地/远端沙箱升级指引。
+ * 必须逐段忠实翻译、保留所有执行规则，绝不可用短句整段覆盖把规则吞掉。 */
+export const RUN_CODE_DESC_REPLACEMENTS: ReadonlyArray<{ en: string; zh: string }> = [
+  {
+    en: 'Execute a TypeScript program against the available tools. Takes two required arguments: `code`, the program to execute, and `description`, a short summary of what the program does. Call tools as `await tools.name(args)` per the declarations in the system prompt. Show selected text and images with inspect(...values).',
+    zh: '对可用工具执行一段 TypeScript 程序。接受两个必填参数：`code`（要执行的程序）与 `description`（程序用途的简短摘要）。按系统提示词中的声明以 `await tools.name(args)` 调用工具。用 inspect(...values) 展示选定的文本与图像。',
+  },
+  {
+    en: 'Execute a TypeScript program against the available tools. Takes two required arguments: `code`, the BODY of an async function (erasable syntax only; top-level `await` and `return` work), and `description`, a short summary of what the program does. Call tools as `await tools.name(args)` per the declarations in the system prompt. Show selected text and images with inspect(...values).',
+    zh: '对可用工具执行一段 TypeScript 程序。接受两个必填参数：`code`（异步函数体，只接受可擦除语法，支持顶层 `await` 与 `return`）与 `description`（程序用途的简短摘要）。按系统提示词中的声明以 `await tools.name(args)` 调用工具。用 inspect(...values) 展示选定的文本与图像。',
+  },
+  {
+    // 兼容 0.2.1–0.3.x 历史形态（无 scoped-repl 拼接段）。
+    en: 'Execute a TypeScript program against the available tools. Takes two required arguments: `description`, a short summary of what the program does, and `code`, the program to execute. Call tools as `await tools.name(args)` per the declarations in the system prompt. Curate the program output. Image-bearing subtool results are attached after the run.',
+    zh: '对可用工具执行一个 TypeScript 程序。接受两个必填参数：`description`（程序用途的简短摘要）与 `code`（要执行的程序）。按系统提示词中的声明以 `await tools.name(args)` 调用工具。请自行筛选程序输出。含图像的子工具结果在运行结束后附加。',
+  },
+  {
+    en: ' The program contains TypeScript REPL statements; only erasable syntax is accepted, with no enum or namespaces. Type annotations are advisory. Top-level declarations and await are supported; top-level return is not supported.',
+    zh: ' 程序包含 TypeScript REPL 语句；只接受可擦除语法，不支持 enum 与 namespace。类型标注是建议性的。支持顶层声明与 await；不支持顶层 return。',
+  },
+  {
+    en: ' Use inspect(...values) to display output. Do not use console. Use the raw form of a template literal only for short text whose backslashes must stay exactly as written, such as a regular expression; write other text, in particular file contents and commands, as ordinary strings. Write file contents as an array of quoted strings, one line each, joined with newlines; never as one template literal.',
+    zh: ' 用 inspect(...values) 展示输出。不要用 console。只对反斜杠必须逐字保留的短文本（例如正则表达式）使用模板字面量的原始形式；其它文本，尤其是文件内容与命令，写成普通字符串。文件内容写成带引号字符串的数组，一行一项，用换行连接；绝不要写成单个模板字面量。',
+  },
+  {
+    en: ' The program runs in strict mode: assigning an undeclared name throws, so use globalThis for intentional globals; eval and new Function are unavailable. Variables, functions, and imported modules remain in memory for this Agent across calls. Each call runs one program in its own top-level scope. Its top-level let, const, var, class, and function declarations, and the names it received from earlier programs, are copied into the top-level scope of later programs: later programs receive copies of these variables, not references to them, so an object they hold is still shared. In one program, either use a copied name or declare it again; do not declare a name and also use its copied value. Assigning to a copied name, even one declared with const, changes only this program\'s copy, which later programs receive. Do not declare var inside blocks; a block-level var changes which value later programs copy. Functions and still-running code from earlier programs keep the values they captured, and assignments they make later are not copied; keep shared mutable state in objects. If a program fails before a declaration of an existing name finishes, later programs keep that name\'s earlier value.',
+    zh: ' 程序在严格模式下运行：给未声明名称赋值会抛错，因此有意创建全局变量请用 globalThis；eval 与 new Function 不可用。变量、函数与导入的模块在此 Agent 的多次调用之间保留在内存中。每次调用在一个独立的顶层作用域里运行一个程序。它的顶层 let、const、var、class 与 function 声明，以及它从更早程序收到的名称，会被复制到后续程序的顶层作用域：后续程序拿到这些变量的副本而不是引用，因此它们持有的对象仍然共享。在一个程序里，要么使用复制的名称，要么重新声明它；不要既声明一个名称又使用它的复制值。给复制的名称赋值（即使它是用 const 声明的）只会改变本程序的副本，后续程序拿到的是该副本。不要在块内声明 var；块级 var 会改变后续程序复制的值。更早程序里的函数与仍在运行的代码保留它们捕获的值，之后的赋值不会被复制；共享可变状态请放在对象里。如果某个程序在完成某个既有名称的声明之前失败，后续程序保留该名称更早的值。',
+  },
+  {
+    en: ' Use await import(...) for modules; require and module are unavailable. Relative import specifiers resolve from the working directory of this environment\'s first program, while process.cwd() and relative file paths follow each program\'s working directory. Direct filesystem access follows the environment\'s launch-time sandbox policy; process.env starts empty.',
+    zh: ' 模块用 await import(...)；require 与 module 不可用。相对导入说明符从本环境第一个程序的工作目录解析，而 process.cwd() 与相对文件路径跟随每个程序的工作目录。直接文件系统访问遵循环境启动时的沙箱策略；process.env 初始为空。',
+  },
+  {
+    en: ' Module loading (import, require, and module), WebAssembly, Web/network APIs (including fetch), and Node APIs (including process and Buffer) are unavailable.',
+    zh: ' 模块加载（import、require 与 module）、WebAssembly、Web/网络 API（含 fetch）以及 Node API（含 process 与 Buffer）均不可用。',
+  },
+  {
+    en: ' Timeout and cancellation results say whether retained variables were preserved or cleared. Restart, sandbox changes, or process failure clears them. Recreate missing variables and resources; conversation history does not restore state. Earlier mutations and tool effects are not rolled back. Approved sandbox escalations use a fresh environment and discard its variables afterward. Await tools and cleanup before the program ends; unfinished tools reject. After completion, timeout, or cancellation, new tool calls are rejected and captured output is discarded; background work may still change state. Await child-process completion before the program ends; raw output belongs to the active evaluation.',
+    zh: ' 超时与取消结果会说明保留的变量是被保留还是被清除。重启、沙箱变更或进程失败会清除它们。重建缺失的变量与资源；对话历史不会恢复状态。更早的变更与工具效果不会被回滚。已批准的沙箱升级使用全新环境，之后丢弃其变量。程序结束前 await 工具并完成清理；未完成的工具会拒绝。完成、超时或取消后，新的工具调用会被拒绝，捕获的输出被丢弃；后台工作仍可能改变状态。程序结束前 await 子进程完成；原始输出属于当前活动的求值。',
+  },
+  {
+    en: ' Each program starts in the Session\'s current directory. Running programs keep their initial directory.',
+    zh: ' 每个程序从 Session 的当前目录开始。运行中的程序保持其初始目录。',
+  },
+  {
+    en: ' A sandbox escalation approves this complete program and its nested tool calls for one execution only. Request wider access only after evidence of a denial. Earlier effects may already have completed: inspect them before explicitly retrying. Programs are never replayed automatically.',
+    zh: ' 沙箱升级仅批准这一个完整程序及其嵌套工具调用执行一次。只在有拒绝证据后才请求更宽访问。更早的效果可能已经完成：显式重试前先检查它们。程序绝不会被自动重放。',
+  },
+  {
+    en: ' Remote-host escalation approves only bound tools on that host; this program stays in its local standing sandbox mode, so re-escalating run_code will not widen local access. Use bound remote tools or ask the user to switch the session permission mode instead. Earlier effects may already have completed: inspect them before explicitly retrying. Programs are never replayed automatically.',
+    zh: ' 远端主机升级仅批准该主机上的绑定工具；本程序仍处于本地常驻沙箱模式，因此重新升级 run_code 不会扩大本地访问权限。请改用已绑定的远端工具，或请用户切换会话权限模式。更早的效果可能已经完成：显式重试前先检查它们。程序绝不会被自动重放。',
+  },
+]
+
 /** codegraph MCP 服务器自带的说明。逐段替换，保留服务器尾部动态追加的版本提示。 */
 export const CODEGRAPH_SECTION_REPLACEMENTS: ReadonlyArray<{ en: string; zh: string }> = [
   {
@@ -66,7 +130,8 @@ export const TOOL_DESC_ZH_EXTRA: Record<string, string> = {
   mcp__codegraph__codegraph_explore: '首选工具——几乎任何问题都先调用它，或在改代码前调用：X 是怎么工作的、架构、某个 bug、X 在哪/是什么、浏览某个区域，或你即将改动的符号。用一次有上限的调用返回相关符号的逐字源码（按文件分组；等价于 Read——把展示的源码视为已读，不要重新打开这些文件），以及它们之间的调用路径。query 可以是自然语言问题，也可以是一组符号/文件名。通常这是你唯一需要的一次调用——上下文更准确，token 与往返次数远少于 search/Read/Grep 循环。',
   codex_image_generate: '当用户要求输出图像时生成或编辑图像。从用户指定的项目文件、会话附件或此前的工具结果里选择相关参考。用 read_image 检查本地候选，只把选中的图像放进 referenceImages。已有 attachmentId 可直接使用。独立的文生图不要传参考。带编号标注时，同时给出干净的原图与位置指引，描述改动与坐标，并在输出里去掉标记。缺少必需的参考时先询问，不要用无关图像或纯文本生成来替代。',
   codex_subscription_preferences: '读取 Codex 订阅的回复偏好。只有当用户要求修改这些设置时才更新已保存的默认值。保存前 DSH 会请求审批。',
-  cua_run_code: '运行一段 TypeScript 程序来观察与操作桌面应用。全局 cua 对象已就绪；跨调用保留应用与窗口对象。其它会话工具直接在 cua_run_code 之外调用。用 inspect(...values) 展示选定的文本与图像。程序包含 TypeScript REPL 语句；只接受可擦除语法，不支持 enum 与 namespace。类型标注是建议性的。支持顶层声明与 await；不支持顶层 return。用 inspect(...values) 展示输出。不要用 console。只对反斜杠必须逐字保留的短文本（例如正则表达式）使用模板字面量的原始形式；其它文本，尤其是文件内容与命令，写成普通字符串。文件内容写成带引号字符串的数组，一行一项，用换行连接；绝不要写成单个模板字面量。程序在严格模式下运行：给未声明名称赋值会抛错，因此有意创建全局变量请用 globalThis；eval 与 new Function 不可用。变量、函数与导入的模块在此 Agent 的多次调用之间保留在内存中。每次调用在一个独立的顶层作用域里运行一个程序。它的顶层 let、const、var、class 与 function 声明，以及它从更早程序收到的名称，会被复制到后续程序的顶层作用域：后续程序拿到这些变量的副本而不是引用，因此它们持有的对象仍然共享。在一个程序里，要么使用复制的名称，要么重新声明它；不要既声明一个名称又使用它的复制值。给复制的名称赋值（即使它是用 const 声明的）只会改变本程序的副本，后续程序拿到的是该副本。不要在块内声明 var；块级 var 会改变后续程序复制的值。更早程序里的函数与仍在运行的代码保留它们捕获的值，之后的赋值不会被复制；共享可变状态请放在对象里。如果某个程序在完成某个既有名称的声明之前失败，后续程序保留该名称更早的值。模块用 await import(...)；require 与 module 不可用。相对导入说明符从本环境第一个程序的工作目录解析，而 process.cwd() 与相对文件路径跟随每个程序的工作目录。直接文件系统访问遵循环境启动时的沙箱策略；process.env 初始为空。超时与取消结果会说明保留的变量是被保留还是被清除。重启、沙箱变更或进程失败会清除它们。重建缺失的变量与资源；对话历史不会恢复状态。更早的变更与工具效果不会被回滚。已批准的沙箱升级使用全新环境，之后丢弃其变量。程序结束前 await 工具并完成清理；未完成的工具会拒绝。完成、超时或取消后，新的工具调用会被拒绝，捕获的输出被丢弃；后台工作仍可能改变状态。程序结束前 await 子进程完成；原始输出属于当前活动的求值。每个程序从 Session 的当前目录开始。运行中的程序保持其初始目录。沙箱升级只批准这一个完整程序执行一次。嵌套工具保留各自的策略与审批。只在有拒绝证据后才请求更宽访问。更早的效果可能已经完成：显式重试前先检查它们。程序绝不会被自动重放。',
+  cua: '检查桌面访问权限，选择应用与窗口，读取辅助功能状态，截取屏幕或派发输入。使用 getApp 返回的 appHandle；操作后通过读取最新状态进行验证。',
+  cua_run_code: '运行一段 TypeScript 程序来观察与操作桌面应用。全局 cua 对象已就绪；跨调用保留应用与窗口对象。其它会话工具直接在 cua_run_code 之外调用。用 inspect(...values) 展示选定的文本与图像。程序包含 TypeScript REPL 语句；只接受可擦除语法，不支持 enum 与 namespace。类型标注是建议性的。支持顶层声明与 await；不支持顶层 return。用 inspect(...values) 展示输出。不要用 console。只对反斜杠必须逐字保留的短文本（例如正则表达式）使用模板字面量的原始形式；其它文本，尤其是文件内容与命令，写成普通字符串。文件内容写成带引号字符串的数组，一行一项，用换行连接；绝不要写成单个模板字面量。程序在严格模式下运行：给未声明名称赋值会抛错，因此有意创建全局变量请用 globalThis；eval 与 new Function 不可用。变量、函数与导入的模块在此 Agent 的多次调用之间保留在内存中。每次调用在一个独立的顶层作用域里运行一个程序。它的顶层 let、const、var、class 与 function 声明，以及它从更早程序收到的名称，会被复制到后续程序的顶层作用域：后续程序拿到这些变量的副本而不是引用，因此它们持有的对象仍然共享。在一个程序里，要么使用复制的名称，要么重新声明它；不要既声明一个名称又使用它的复制值。给复制的名称赋值（即使它是用 const 声明的）只会改变本程序的副本，后续程序拿到的是该副本。不要在块内声明 var；块级 var 会改变后续程序复制的值。更早程序里的函数与仍在运行的代码保留它们捕获的值，之后的赋值不会被复制；共享可变状态请放在对象里。如果某个程序在完成某个既有名称的声明之前失败，后续程序保留该名称更早的值。模块用 await import(...)；require 与 module 不可用。相对导入说明符从本环境第一个程序的工作目录解析，而 process.cwd() 与相对文件路径跟随每个程序的工作目录。直接文件系统访问遵循环境启动时的沙箱策略；process.env 初始为空。超时与取消结果会说明保留的变量是被保留还是被清除。重启、沙箱变更或进程失败会清除它们。重建缺失的变量与资源；对话历史不会恢复状态。更早的变更与工具效果不会被回滚。已批准的沙箱升级使用全新环境，之后丢弃其变量。程序结束前 await 工具并完成清理；未完成的工具会拒绝。完成、超时或取消后，新的工具调用会被拒绝，捕获的输出被丢弃；后台工作仍可能改变状态。程序结束前 await 子进程完成；原始输出属于当前活动的求值。每个程序从 Session 的当前目录开始。运行中的程序保持其初始目录。沙箱升级仅批准这一个完整程序及其嵌套工具调用执行一次。只在有拒绝证据后才请求更宽访问。更早的效果可能已经完成：显式重试前先检查它们。程序绝不会被自动重放。',
   codex_sketch: '用原生可编辑笔画与图层编辑本会话的草图板。用于 @sketch 请求以及对该画作的显式后续修改。工具栏的画笔按钮用于手动绘制；不要要求用户去打开它。先用 inspect 取 runId、documentId、revision 与命令参考。尽可能用 svg 操作绘制：每个阶段一份 SVG 文档（path、形状、组、变换；参考 inspect 给出的说明）比手工摆笔画快得多、也丰富得多，并且仍会变成原生可编辑笔画。画出层次而不是平涂：天空、皮肤、金属与玻璃用真正的线性/径向渐变（fill="url(#id)"），发光、阴影、雾气与远处的东西用 feGaussianBlur 滤镜（软边），光线来自一致的方向，每个形体都有更暗的暗部、更亮的高光与反射光边缘。用 svg 画出每一层的形状、头发、衣物与文字轮廓；stroke 命令只用于小修正与原生文本。按原子批次应用，并在阶段之间 preview。参照参考图画时，从本会话里选相关图像（包括此前生成的图像），在 inspect 之后用它的 attachmentId 调用一次 reference，把它作为隐藏图片层放到画板上。要忠实复现参考图，就分阶段由大到小自己画：1）写一个简短计划（各部件、绘制顺序、大致位置与尺寸），用 preview 的网格、measure 的 palette 与 regions 读比例、关键位置与主要颜色，并用 scan 沿若干行与列找出精确边缘；2）用填充形状铺出剪影与大的色块（头发、衣物、皮肤、背景）；3）每次 apply 后读进度（error、previous error、worst cells），用 preview 的 side 或 diff 模式、box 放大某个部位看哪里不对；4）先修最差的区域（位置与尺寸优先于颜色，颜色优先于细节），5）再做明暗，然后轮廓与小细节（眼睛、耳机、图案）。用 measure 在参考图上取点读精确颜色，不要猜。如果某个阶段让 error 上升或看起来不对，就撤销它而不是继续覆盖。整幅图大致正确后，按区域做精修，而不是停手：把画面拆成部件（人物：头与脸、每块头发、躯干、每条手臂、每条腿、鞋与小配件）。对每个部件，调用 preview 的 side 模式、box 指向该部件并打开网格（放大到 3 倍以内），把参考图与画作并排看，然后用 box 在同一部件上 measure、沿边缘 scan 读精确位置；列出最大的三处差异（边缘位置、尺寸、颜色、缺失细节），用针对性的对象更新或替换形状修掉并检查进度。某个部件的误差不再下降，或放大后的对比看起来一致，就算完成，然后进入下一个部件。结束前至少把每个部件过一遍，绝不要在第一次完整草稿时停下。当每个部件都过了一遍且误差不再改善时停止。画板上放着参考图时，绘制期间保持它的图层隐藏（compare 仍会显示它），用 preview 网格量出关键位置，先画大形状，每个阶段后检查 preview compare 并在加细节前修掉最大偏移。对于头发丝、蕾丝这类重复细节，用脚本生成 SVG，不要逐个手放。画完后调用 finish 保存完成的草稿并释放编辑锁。save 只是检查点。关闭画板不会停止绘制。如果用户停止绘制，不要重试。绝不生成 AI 图像或发送消息。finish 把保存的画作作为原生图像附件返回并显示在 DSH 里。引用该附件；绝不要编造 Markdown 图片 URL，也不要把 shell 输出/日志路径当成图片。inspect 会为本会话启动画板；如果本会话正在前台，画板会自动打开。用户切换会话时绘制在后台继续，其它会话也可以独立绘制。超时后先 inspect 再重试；只有在同一个请求下才复用完全相同的 requestId。',
   // ---- 此前漏收的官方工具（2026-12 补齐）：与 0.2.3 无关，属词典覆盖缺口 ----
   // 来源：packages/experimental/im（IM 集成）。
@@ -301,4 +366,43 @@ export const CUA_SECTION_ZH_040_DISABLED = [
 export const CUA_SECTION_ZH_040_VARIANTS = [
   { sha256: 'de7a42bdce189ea257aa19ed487c941edd97a7031dfe427348246a5bdd96cbc8', zh: CUA_SECTION_ZH_040_ENABLED },
   { sha256: 'd9fb2f1699d1ca522cb55663d4d97f6e4993a3fa4bdd884f42986a5970722af8', zh: CUA_SECTION_ZH_040_DISABLED },
+]
+
+/** 将 0.4.0 Windows CUA 中文长文重排为 0.4.1 布局：把顶部平台规则移至「派发前，Windows 会检查静默间隔」前并加「## 平台规则」标题。 */
+function reorderCuaWindowsZhFor041(zh040: string): string {
+  const splitAt = zh040.indexOf('\n\n')
+  const platformLine = zh040.slice(0, splitAt)
+  const rest = zh040.slice(splitAt + 2)
+  const anchor = '派发前，Windows 会检查静默间隔。'
+  const idx = rest.indexOf(anchor)
+  if (idx === -1) return zh040
+  return `${rest.slice(0, idx)}## 平台规则\n\n${platformLine}\n\n${rest.slice(idx)}`
+}
+
+export const CUA_SECTION_ZH_041_ENABLED = reorderCuaWindowsZhFor041(CUA_SECTION_ZH_040_ENABLED)
+export const CUA_SECTION_ZH_041_DISABLED = reorderCuaWindowsZhFor041(CUA_SECTION_ZH_040_DISABLED)
+
+/** DSH 0.4.1-alpha.1 CUA 指导段变体表：
+ * - 渐进披露默认开启（4 种短引流文案，逐字全等匹配）；
+ * - 关闭渐进披露或 skill 被覆盖时回退完整长文（0.4.1 Windows 两变体 SHA-256 + 0.4.0 兼容）。 */
+export const CUA_SECTION_ZH_041_VARIANTS: ReadonlyArray<{ en: string; zh: string } | { sha256: string; zh: string }> = [
+  {
+    en: 'Use cua to observe and operate native applications. The cua API reference and platform rules are NOT in this prompt; before using cua, you MUST call skill({ name: "computer-use" }) to load them.',
+    zh: '使用 cua 观察与操作原生应用。cua 的 API 参考与平台规则不在此提示词中；使用 cua 之前，你必须先调用 skill({ name: "computer-use" }) 加载它们。',
+  },
+  {
+    en: 'Use cua inside run_code to observe and operate native applications. The cua API reference, bridge initialization, and platform rules are NOT in this prompt; before using cua, you MUST call inspect(await tools.skill({ name: "computer-use" })) to load them.',
+    zh: '在 run_code 内使用 cua 观察与操作原生应用。cua 的 API 参考、桥接初始化与平台规则不在此提示词中；使用 cua 之前，你必须先调用 inspect(await tools.skill({ name: "computer-use" })) 加载它们。',
+  },
+  {
+    en: 'Use cua_run_code (with preinstalled global cua) to observe and operate native applications. The cua API reference and platform rules are NOT in this prompt; before calling cua_run_code, you MUST call skill({ name: "computer-use" }) to load them.',
+    zh: '使用 cua_run_code（内置全局对象 cua）观察与操作原生应用。cua 的 API 参考与平台规则不在此提示词中；调用 cua_run_code 之前，你必须先调用 skill({ name: "computer-use" }) 加载它们。',
+  },
+  {
+    en: 'Use cua_run_code (with preinstalled global cua) to observe and operate native applications. The cua API reference and platform rules are NOT in this prompt; before calling cua_run_code, you MUST call inspect(await tools.skill({ name: "computer-use" })) to load them.',
+    zh: '使用 cua_run_code（内置全局对象 cua）观察与操作原生应用。cua 的 API 参考与平台规则不在此提示词中；调用 cua_run_code 之前，你必须先调用 inspect(await tools.skill({ name: "computer-use" })) 加载它们。',
+  },
+  { sha256: '6366197ba1ae99985910709d53c97b63b41839070d8b72a13d265700118d10fc', zh: CUA_SECTION_ZH_041_ENABLED },
+  { sha256: '29d374647382ccf7f1bbd9318a92c2d12c8a4846d9ccf9fed806ed102500d5a7', zh: CUA_SECTION_ZH_041_DISABLED },
+  ...CUA_SECTION_ZH_040_VARIANTS,
 ]

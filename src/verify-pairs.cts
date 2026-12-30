@@ -100,20 +100,10 @@ const UPSTREAM = {
     empty: '本部署没有开放任何插件视图。',
   },
   'settings.agentPreset': {
-    // title 键已随上游移除（改用 nav），不再收录。
-    seatHint: '选择新任务使用的 Agent 预设',
-    headerHint: '本任务的 Agent 预设，在任务开始时确定',
-    nav: 'Agent 预设',
-    sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。',
     presetStandardDescription: '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。',
-    presetPtcName: 'PTC 模式',
-    // 0.1.7 复验：上游把该描述整段重写（新句无 PTC/SDK 字样）→ 本插件的整句覆盖已撤除，
-    // 此处同步为部署版新值，供 EXPECT 侧不再断言。
-    presetPtcDescription: '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。',
     // 0.1.5 minimal 描述：仅提供持久 shell 的单工具编码 Agent（上游 zh 值，
     // shell 为小写、不在本插件术语表内；Agent 术语命中）。
     presetMinimalDescription: 'Agent 仅使用终端工具完成任务，适合测试和对比其基础表现。',
-    presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
     // 0.1.7 复验：上游改了值（旧值「用「创造模式」创作自定义预设」），新值夹带 Agent。
     creatorDraft: '让 Agent 帮我创建预设模式',
   },
@@ -123,9 +113,8 @@ const UPSTREAM = {
     'confirm.description': '启用完全权限后，新会话将减少确认步骤，并且可以直接执行更多操作，包括敏感操作、文件修改或外部命令。仅建议在你信任后续任务时使用。',
     'confirm.enable': '启用完全权限',
   },
-  plan: {
-    'chip.on.aria': '计划模式已开启，按下关闭',
-    'chip.on.title': '计划模式已开启 — 点击关闭（/plan off）',
+  autoReview: {
+    'auto.confirm.cost': '使用与对话相同的模型会增加 30%–40% 的 token 花销',
   },
   skill: {
     'row.running': '正在加载 skill',
@@ -264,24 +253,14 @@ const EXPECT = {
     empty: '本部署没有开放任何插件视图。',
   },
   'settings.agentPreset': {
-    // title 键已随上游移除（改用 nav），不再覆盖。
-    seatHint: '选择新任务使用的代理预设',
-    headerHint: '本任务的代理预设，在任务开始时确定',
-    nav: '代理预设',
-    sectionIntro: '选择代理的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。',
     presetStandardDescription: '处理代码、文件和资料，适合大多数任务。代理会按需使用检索、编辑和终端等工具。',
-    // presetPtcName：用户自定义叫法（PTC 模式 → 程序模式），本插件整句覆盖，需断言。
-    // presetPtcDescription：0.1.7 上游整段重写后已撤除覆盖，故此处不断言。
-    presetPtcName: '程序模式',
     presetMinimalDescription: '代理仅使用终端工具完成任务，适合测试和对比其基础表现。',
-    presetCordisDescription: '用对话定制 DSH：让代理编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
     creatorDraft: '让代理帮我创建预设模式',
   },
   // settings.permission / permission.access 上游 0.1.2-alpha.2 已本地化为
   // 「完全权限」，本插件不再覆盖（跟随上游），因此不从 EXPECT 断言。
-  plan: {
-    'chip.on.aria': '计划模式已开启，按下关闭',
-    'chip.on.title': '计划模式已开启 — 点击关闭（/plan off）',
+  autoReview: {
+    'auto.confirm.cost': '使用与对话相同的模型会增加 30%–40% 的词元花销',
   },
   skill: {
     'row.running': '正在加载技能',

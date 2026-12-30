@@ -298,7 +298,11 @@ async function hotMount(ctx: HostContext, profileDir: string, packageName: strin
     const file = join(dir, `hot-${String(hotSequence)}.yml`)
     const yml = rows.map((row) => `- id: '${HOT_ROW_ID_PREFIX}${row.id}'\n  name: '${row.name}'\n`).join('')
     writeFileSync(file, yml)
-    const handle = ctx.plugin(HotTree, { path: pathToFileURL(file).href })
+    const mountPlugin = typeof ctx.use === 'function' ? ctx.use : ctx.plugin
+    if (typeof mountPlugin !== 'function') {
+      throw new Error('ctx.use/ctx.plugin 不可用')
+    }
+    const handle = mountPlugin.call(ctx, HotTree, { path: pathToFileURL(file).href })
     try {
       await handle.await()
     } catch (error) {

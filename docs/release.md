@@ -101,25 +101,53 @@ client 改动由 DSH client HMR 自动换血（`clientModules.rebuilt` → `/plu
 
 推送前再次核对远端、分支和标签，禁止覆盖历史或使用破坏性 reset。
 
-## 6. npm 发布
+## 6. npm 发布（可见交互终端 + 网页登录/一次性验证）
 
-在**交互式 PowerShell 前台**运行：
+用户明确批准发布后，Git 侧（提交、注记标签、推送、GitHub Release）完成后执行 npm 发布。
+**登录与一次性验证只由用户在浏览器完成，代理不要反复询问「登录了吗 / 点了吗」**，只负责
+在可见交互终端发起命令、主动打开网页并轮询终端输出。完整通用流程（含本次 0.11.8 实测
+时间线）另见工作区根仓库 `docs/npm-publish.md`。
 
-```powershell
-npm publish --registry=https://registry.npmjs.org
-```
+1. 普通 `pwsh` 只读检查登录状态：
 
-npm 可能输出 `https://www.npmjs.com/auth/cli/<uuid>` 并等待浏览器完成 2FA。后台或非交互终端
-可能把链接脱敏成 `***` 并以 EOTP 退出，不要尝试在后台自动化绕过。
+   ```powershell
+   npm whoami --registry=https://registry.npmjs.org
+   ```
 
-发布后验证：
+   返回 `magian1127` 即可继续；若 `E401`，打开用户可见的交互终端（不要用非交互 `pwsh`）：
 
-```powershell
-npm view deepseek-harness-zh_pro version --registry=https://registry.npmjs.org
-npm view deepseek-harness-zh_pro dist-tags --registry=https://registry.npmjs.org
-```
+   ```powershell
+   npm login --registry=https://registry.npmjs.org --auth-type=web
+   ```
 
-确认新版本是预期的 `latest`。同一版本重复发布会被 npm 拒绝；应提升版本号，不能覆盖已发布版本。
+   终端打印登录链接与 `Press ENTER to open in the browser...` 时，向终端发送**空行（只按
+   Enter，不要发空格或文字）**主动打开浏览器；之后轮询终端输出，直到出现
+   `Logged in on https://registry.npmjs.org/.`，再用 `npm whoami` 确认账号。不要把登录链接、
+   密码、验证码或 token 写入文档/聊天。若误落到 `Username:`/`Password:`，用 Ctrl+C 取消并
+   重来，不要代输密码。
+2. 另开一个可见交互终端（登录终端被用户输入后会转为用户控制，不能复用发送命令），在包目录运行：
+
+   ```powershell
+   npm publish --registry=https://registry.npmjs.org --access public
+   ```
+
+   命令先执行 `prepack`/构建/打包。进入一次性验证时终端输出
+   `Authenticate your account at:` + `https://www.npmjs.com/auth/cli/<uuid>` 与
+   `Press ENTER to open in the browser...`：同样**只发空行打开浏览器**，用户完成 2FA。
+   继续轮询终端直到出现 `+ deepseek-harness-zh_pro@<版本>` 并回到 shell 提示符才算成功；
+   `terminal_send` 后台任务因 `stdin_read` 返回不代表命令完成。
+3. 非交互命令出现 `EOTP` 且链接被脱敏为 `***`（或 `E401`/`E404`）时，不要反复重试：
+   回到可见交互终端重新登录/发布；发布成功前不要重复执行同一版本的 `npm publish`。
+4. 发布成功后核对（刚成功时 registry 可能仍显示旧版本、版本端点 404，传播可能需要几分钟，
+   属正常现象，不要因此重复 publish）：
+
+   ```powershell
+   npm view deepseek-harness-zh_pro version dist-tags --registry=https://registry.npmjs.org --json
+   npm view deepseek-harness-zh_pro@<版本> version engines.dsh dist.shasum --registry=https://registry.npmjs.org --json
+   ```
+
+   确认新版本是预期的 `latest`，`engines.dsh` 与本次适配一致，`dist.shasum` 与发布输出
+   一致。同一版本重复发布会被 npm 拒绝；应提升版本号，不能覆盖已发布版本。
 
 ## 7. 源码与发布包安装检查
 
