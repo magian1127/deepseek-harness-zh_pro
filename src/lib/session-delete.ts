@@ -187,34 +187,25 @@ async function pruneDeletedSessionIds(deps: DeleteDeps): Promise<void> {
   }
 }
 
-// ---------- 信任围栏（与 /api 网关同策略：Host 回环 + 同源） ----------
-function isLoopbackHostname(hostname: string): boolean {
-  if (hostname === 'localhost' || hostname === '[::1]') return true
-  const parts = hostname.split('.')
-  return parts.length === 4
-    && parts[0] === '127'
-    && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)
-}
-
+// ---------- 信任围栏（CSRF 纵深防御；鉴权不在本层） ----------
+//
+// 本函数只回答「这个请求是不是浏览器从别的站点发起的」，不回答「调用方
+// 是否可信」——后者已由 webServer 在派发前完成：`register()` 注册的路由
+// 统一过 `authorize()`，未认证 401、Peer 缺失 503、策略拒绝 403，插件拿到
+// 的每个请求都已经带 Peer 准入（见 packages/host/webserver 的 authorize）。
+//
+// 因此这里**不能**按 Host 是否为回环来拒绝：`dsh --host <局域网地址>` 时
+// GUI 的 Origin 天然不是 127/8，一旦强制回环，本插件全部 /dsh-zh/api 路由
+// 对该部署形态恒返回 403（批量删除、回收站、服务监控、诊断全线不可用）。
+// 历史实现正是如此，属回归缺陷，故移除回环判定。
+//
+// 保留的判定基于 Fetch Metadata：浏览器对跨站子资源请求标
+// `Sec-Fetch-Site: cross-site`，据此拒绝即可挡住 CSRF；非浏览器客户端
+// （curl/脚本）不带该头，交由上面的官方鉴权兜底。不再校验 Origin 与 Host
+// 是否相等——浏览器对同源 GET 根本不发 Origin（undefined 会落到与 POST
+// 不一致的分支），拿它当准入条件只会误伤同源读请求。
 function isTrustedApiRequest(req: { headers: Record<string, string | string[] | undefined> }): boolean {
-  const host = req.headers['host']
-  if (typeof host !== 'string') return false
-  let hostname: string
-  try {
-    hostname = new URL(`http://${host}`).hostname
-  } catch {
-    return false
-  }
-  if (!isLoopbackHostname(hostname)) return false
-  if (req.headers['sec-fetch-site'] === 'cross-site') return false
-  const origin = req.headers['origin']
-  if (origin === undefined) return true
-  if (Array.isArray(origin)) return false
-  try {
-    return new URL(origin).host === host
-  } catch {
-    return false
-  }
+  return req.headers['sec-fetch-site'] !== 'cross-site'
 }
 
 // ---------- 删除/恢复编排 ----------

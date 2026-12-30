@@ -1,5 +1,5 @@
-// /dsh-zh/api/diagnostics —— 运行态版本与热重载诊断（GET，回环信任围栏同
-// /dsh-zh/api 其余路由）。存在性即版本证据：不含本模块的旧构建请求该路径
+// /dsh-zh/api/diagnostics —— 运行态版本与热重载诊断（GET，CSRF 信任围栏
+// 同 /dsh-zh/api 其余路由）。存在性即版本证据：不含本模块的旧构建请求该路径
 // 得到 404；buildId 取 lib/index.js 的 mtime，磁盘新构建经行重建载入后
 // buildId 变化，可直接对比证明「行重建真的换了血」（plugin_manager 的
 // enabled/active 不构成新代码在跑的证据）。unloadEviction 是 esm-cache
